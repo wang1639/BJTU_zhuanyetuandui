@@ -1,0 +1,337 @@
+from datetime import date as CalendarDate
+from enum import StrEnum
+from time import time
+from typing import Annotated, Literal, Self
+
+from pydantic import BeforeValidator, ConfigDict, Field as SchemaField
+from pydantic import StringConstraints, model_validator
+from sqlalchemy import Enum as DatabaseEnum
+from sqlmodel import Field, SQLModel
+
+
+class ReviewStatus(StrEnum):
+    pending = "pending"
+    confirmed = "confirmed"
+    ignored = "ignored"
+    modified = "modified"
+    completed = "completed"
+
+
+class EvidenceType(StrEnum):
+    transcript = "transcript"
+    slide = "slide"
+    note = "note"
+    question_mark = "question_mark"
+
+
+class MaterialType(StrEnum):
+    audio = "audio"
+    transcript = "transcript"
+    slide = "slide"
+    note = "note"
+
+
+class MaterialStatus(StrEnum):
+    pending = "pending"
+    completed = "completed"
+
+
+ResourceId = Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
+Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Seconds = Annotated[float, SchemaField(strict=True, ge=0, allow_inf_nan=False)]
+Count = Annotated[int, SchemaField(strict=True, ge=0)]
+Page = Annotated[int, SchemaField(strict=True, ge=1)]
+Confidence = Annotated[float, SchemaField(strict=True, ge=0, le=1)]
+
+
+def blank_to_none(value: object) -> object:
+    return None if isinstance(value, str) and not value.strip() else value
+
+
+OptionalNoteText = Annotated[Text | None, BeforeValidator(blank_to_none)]
+
+
+class Schema(SQLModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+
+class Record(Schema):
+    id: ResourceId = Field(primary_key=True)
+
+
+class TimeRange(Schema):
+    start_time: Seconds | None = None
+    end_time: Seconds | None = None
+
+    @model_validator(mode="after")
+    def validate_range(self) -> Self:
+        start, end = self.start_time, self.end_time
+        if (start is None) != (end is None) or (start is not None and end < start):
+            raise ValueError("起止时间须同时给出且结束时间不得早于开始时间")
+        return self
+
+
+class CourseUpdate(Schema):
+    name: Text
+    course_code: Text = Field(unique=True)
+
+
+class CourseCreate(CourseUpdate, Record):
+    pass
+
+
+class CourseResponse(CourseCreate):
+    session_count: Count
+
+
+class ClassSessionUpdate(Schema):
+    title: Text
+    date: CalendarDate
+
+
+class ClassSessionCreate(ClassSessionUpdate, Record):
+    course_id: ResourceId = Field(foreign_key="course.id", index=True)
+
+
+class ClassSessionResponse(ClassSessionUpdate, Record):
+    material_status: MaterialStatus
+
+
+class MaterialUpdate(Schema):
+    filename: Text
+    storage_path: Text
+    status: MaterialStatus = Field(
+        default=MaterialStatus.pending,
+        sa_type=DatabaseEnum(MaterialStatus, native_enum=False, create_constraint=True),
+    )
+
+
+class MaterialCreate(MaterialUpdate, Record):
+    session_id: ResourceId = Field(foreign_key="class_session.id", index=True)
+    type: MaterialType = Field(
+        sa_type=DatabaseEnum(MaterialType, native_enum=False, create_constraint=True),
+    )
+
+
+class MaterialResponse(Schema):
+    material_id: ResourceId = SchemaField(validation_alias="id", alias_priority=1)
+    type: MaterialType
+    filename: Text
+    status: MaterialStatus
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class TranscriptSegmentUpdate(TimeRange):
+    text: Text
+
+
+class TranscriptSegmentCreate(TranscriptSegmentUpdate, Record):
+    material_id: ResourceId = Field(foreign_key="material.id", index=True)
+
+
+class TranscriptSegmentResponse(TranscriptSegmentCreate):
+    pass
+
+
+class SlideUpdate(Schema):
+    page: Page
+    file_url: Text
+
+
+class SlideCreate(SlideUpdate, Record):
+    material_id: ResourceId = Field(foreign_key="material.id", index=True)
+
+
+class SlideResponse(SlideCreate):
+    pass
+
+
+class NoteUpdate(Schema):
+    text: OptionalNoteText = None
+    timestamp: Seconds | None = None
+    is_question_mark: bool = False
+
+    @model_validator(mode="after")
+    def validate_question_mark(self) -> Self:
+        if self.is_question_mark and self.text is None:
+            raise ValueError("疑问标记需要非空文本")
+        return self
+
+
+class NoteCreate(NoteUpdate, Record):
+    material_id: ResourceId = Field(foreign_key="material.id", index=True)
+
+
+class NoteResponse(NoteCreate):
+    pass
+
+
+class KnowledgePointUpdate(Schema):
+    name: Text
+    chapter_id: ResourceId | None = Field(default=None, index=True)
+
+
+class KnowledgePointCreate(KnowledgePointUpdate, Record):
+    course_id: ResourceId = Field(foreign_key="course.id", index=True)
+
+
+class KnowledgePointResponse(KnowledgePointCreate):
+    pass
+
+
+class ReviewClueUpdate(Schema):
+    prompt: Text
+    trigger_reason: Text
+    confidence: Confidence | None = None
+
+
+class ReviewClueCreate(ReviewClueUpdate, Record):
+    session_id: ResourceId = Field(foreign_key="class_session.id", index=True)
+    knowledge_point_id: ResourceId = Field(foreign_key="knowledge_point.id", index=True)
+    status: ReviewStatus = Field(
+        default=ReviewStatus.pending,
+        index=True,
+        sa_type=DatabaseEnum(ReviewStatus, native_enum=False, create_constraint=True),
+    )
+
+
+class ClueEvidenceUpdate(Schema):
+    type: EvidenceType = Field(
+        sa_type=DatabaseEnum(EvidenceType, native_enum=False, create_constraint=True),
+    )
+    transcript_segment_id: ResourceId | None = Field(
+        default=None, foreign_key="transcript_segment.id", index=True,
+    )
+    slide_id: ResourceId | None = Field(default=None, foreign_key="slide.id", index=True)
+    note_id: ResourceId | None = Field(default=None, foreign_key="note.id", index=True)
+
+    @model_validator(mode="after")
+    def validate_source(self) -> Self:
+        match self.type:
+            case EvidenceType.transcript:
+                expected = (True, False, False)
+            case EvidenceType.slide:
+                expected = (False, True, False)
+            case EvidenceType.note | EvidenceType.question_mark:
+                expected = (False, False, True)
+        actual = (self.transcript_segment_id is not None, self.slide_id is not None, self.note_id is not None)
+        if actual != expected:
+            raise ValueError("证据必须关联一个与 type 匹配的来源")
+        return self
+
+
+class ClueEvidenceCreate(ClueEvidenceUpdate, Record):
+    clue_id: ResourceId = Field(foreign_key="review_clue.id", index=True)
+
+
+class ClueEvidenceResponse(ClueEvidenceCreate):
+    pass
+
+
+class ReviewCluePatch(Schema):
+    status: ReviewStatus = Field(
+        sa_type=DatabaseEnum(ReviewStatus, native_enum=False, create_constraint=True),
+    )
+    student_answer: Text | None = None
+    modified_text: Text | None = None
+
+    @model_validator(mode="after")
+    def validate_modified_text(self) -> Self:
+        if self.status == ReviewStatus.modified and self.modified_text is None:
+            raise ValueError("modified 状态需要非空 modified_text")
+        return self
+
+
+class ReviewActionUpdate(ReviewCluePatch):
+    pass
+
+
+class ReviewActionCreate(ReviewActionUpdate, Record):
+    clue_id: ResourceId = Field(foreign_key="review_clue.id", index=True)
+    created_at: Count = Field(default_factory=lambda: int(time()))
+
+
+class ReviewActionResponse(ReviewActionCreate):
+    pass
+
+
+class TranscriptEvidence(TimeRange):
+    type: Literal[EvidenceType.transcript]
+    start_time: Seconds | None
+    end_time: Seconds | None
+    text: Text
+
+
+class SlideEvidence(Schema):
+    type: Literal[EvidenceType.slide]
+    page: Page
+    file_url: Text
+
+
+class NoteEvidence(Schema):
+    type: Literal[EvidenceType.note]
+    text: Text
+
+
+class QuestionMarkEvidence(Schema):
+    type: Literal[EvidenceType.question_mark]
+    timestamp: Seconds | None
+    text: Text
+
+
+Evidence = Annotated[
+    TranscriptEvidence | SlideEvidence | NoteEvidence | QuestionMarkEvidence,
+    SchemaField(discriminator="type"),
+]
+
+
+class EvidenceSummary(Schema):
+    transcript: Count
+    slide: Count
+    note: Count
+    question_mark: Count
+
+
+class ReviewClueListItem(Record):
+    clue: Text
+    reason: Text
+    status: ReviewStatus
+    evidence_summary: EvidenceSummary
+
+
+class ReviewClueResponse(Record):
+    knowledge_point: Text
+    prompt: Text
+    reason: Text
+    status: ReviewStatus
+    confidence: Confidence | None
+    student_answer: Text | None
+    modified_text: Text | None
+    evidence: list[Evidence] = SchemaField(min_length=1)
+
+
+class TimelineItem(TimeRange):
+    start_time: Seconds | None
+    end_time: Seconds | None
+    transcript: Text | None
+    slide_id: ResourceId | None
+    page: Page | None
+    note_excerpt: Text | None
+    question_mark: Text | None
+    knowledge_point_ids: list[ResourceId]
+
+    @model_validator(mode="after")
+    def validate_slide(self) -> Self:
+        if (self.slide_id is None) != (self.page is None):
+            raise ValueError("slide_id 和 page 须同时有值或同时为空")
+        return self
+
+
+class TimelineResponse(Schema):
+    timeline_items: list[TimelineItem]
+
+
+class ErrorResponse(Schema):
+    detail: Text
+    code: Text
