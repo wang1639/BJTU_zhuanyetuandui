@@ -1,13 +1,20 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from sqlmodel import Session
+from sqlmodel import Session, select
 from starlette.datastructures import UploadFile as FormUploadFile
 
 from ..database import get_session
-from ..models import ClassSession
-from ..models.schemas import ErrorResponse, MaterialResponse, MaterialType, ResourceId, TimelineResponse
-from ..services.materials import save_material
+from ..models import ClassSession, Material, Note
+from ..models.schemas import (
+    ErrorResponse,
+    MaterialListItem,
+    MaterialResponse,
+    MaterialType,
+    ResourceId,
+    TimelineResponse,
+)
+from ..services.materials import material_file_url, save_material
 from ..services.timeline import build_timeline
 
 router = APIRouter(prefix="/sessions", tags=["课次"])
@@ -39,9 +46,35 @@ def upload_material(
     db: DatabaseSession,
     type: Annotated[MaterialType, Form()],
     file: Annotated[UploadFile, File()],
+    caption: Annotated[str | None, Form()] = None,
 ) -> MaterialResponse:
     require_class_session(db, session_id)
-    return save_material(db, session_id, type, file)
+    return save_material(db, session_id, type, file, caption)
+
+
+@router.get("/{session_id}/materials", responses={404: {"model": ErrorResponse}})
+def list_session_materials(session_id: ResourceId, db: DatabaseSession) -> list[MaterialListItem]:
+    require_class_session(db, session_id)
+    materials = db.exec(
+        select(Material).where(Material.session_id == session_id).order_by(Material.id)
+    ).all()
+    result: list[MaterialListItem] = []
+    for material in materials:
+        caption = None
+        if material.type == MaterialType.note:
+            note = db.exec(
+                select(Note).where(Note.material_id == material.id).order_by(Note.id)
+            ).first()
+            caption = note.text if note else None
+        result.append(MaterialListItem(
+            material_id=material.id,
+            type=material.type,
+            filename=material.filename,
+            status=material.status,
+            file_url=material_file_url(material),
+            caption=caption,
+        ))
+    return result
 
 
 @router.get("/{session_id}/timeline", responses={404: {"model": ErrorResponse}})

@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
@@ -8,6 +9,8 @@ from ..database import get_session
 from ..models import ClassSession, Course, Material
 from ..models.schemas import (
     ClassSessionResponse,
+    ClassSessionUpdate,
+    CourseCreateRequest,
     CourseResponse,
     ErrorResponse,
     MaterialStatus,
@@ -34,6 +37,53 @@ def list_courses(db: DatabaseSession) -> list[CourseResponse]:
         CourseResponse(id=course.id, name=course.name, course_code=course.course_code, session_count=count)
         for course, count in db.exec(statement)
     ]
+
+
+@router.post("", status_code=201, responses={409: {"model": ErrorResponse}})
+def create_course(payload: CourseCreateRequest, db: DatabaseSession) -> CourseResponse:
+    course_code = payload.course_code or f"COURSE-{uuid4().hex[:8].upper()}"
+    existing = db.exec(select(Course).where(Course.course_code == course_code)).first()
+    if existing is not None:
+        raise HTTPException(409, detail={"detail": "课程编码已存在", "code": "COURSE_CODE_EXISTS"})
+
+    course = Course(
+        id=f"course-{uuid4().hex}",
+        name=payload.name,
+        course_code=course_code,
+    )
+    db.add(course)
+    db.commit()
+    return CourseResponse(
+        id=course.id,
+        name=course.name,
+        course_code=course.course_code,
+        session_count=0,
+    )
+
+
+@router.post("/{course_id}/sessions", status_code=201, responses={404: {"model": ErrorResponse}})
+def create_course_session(
+    course_id: ResourceId,
+    payload: ClassSessionUpdate,
+    db: DatabaseSession,
+) -> ClassSessionResponse:
+    if db.get(Course, course_id) is None:
+        raise HTTPException(404, detail={"detail": "课程不存在", "code": "COURSE_NOT_FOUND"})
+
+    class_session = ClassSession(
+        id=f"session-{uuid4().hex}",
+        course_id=course_id,
+        title=payload.title,
+        date=payload.date,
+    )
+    db.add(class_session)
+    db.commit()
+    return ClassSessionResponse(
+        id=class_session.id,
+        title=class_session.title,
+        date=class_session.date,
+        material_status=MaterialStatus.pending,
+    )
 
 
 @router.get("/{course_id}/sessions", responses={404: {"model": ErrorResponse}})

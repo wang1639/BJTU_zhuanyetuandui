@@ -6,6 +6,7 @@ from .schemas import (
     CourseCreate,
     KnowledgePointCreate,
     MaterialCreate,
+    MediaLinkCreate,
     NoteCreate,
     ReviewActionCreate,
     ReviewClueCreate,
@@ -44,6 +45,10 @@ class Slide(SlideCreate, table=True):
         CheckConstraint("page >= 1", name="ck_slide_page"),
         UniqueConstraint("material_id", "page", name="uq_slide_material_page"),
     )
+
+
+class MediaLink(MediaLinkCreate, table=True):
+    __tablename__ = "media_link"
 
 
 class Note(NoteCreate, table=True):

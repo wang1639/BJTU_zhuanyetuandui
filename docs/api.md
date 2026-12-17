@@ -5,7 +5,7 @@
 - 路径以 `/api` 开头，路径分隔词使用 ASCII 连字符 `-`。除材料上传外，请求体使用 `application/json`。所有响应均为 JSON。
 - 所有资源 ID 均为区分大小写的字符串，长度为 1–128 个字符，可包含 ASCII 字母、数字、下划线和连字符。ID 是不透明标识符。
 - 集合接口直接返回数组，时间轴返回含 `timeline_items` 的对象。空集合使用 `[]`。列表接口首期无分页。表中未列出的入参无须传递。
-- `start_time`、`end_time` 和疑问标记的 `timestamp` 是相对本节课录音或时间轴起点的秒数，从 `0` 开始，支持小数。起止时间同时为 `null` 或同时为非负数，结束时间大于等于开始时间。缺失的单个时间戳返回 `null`。
+- `start_time`、`end_time` 和疑问标记的 `timestamp` 是相对本节课视频/时间轴起点的秒数，从 `0` 开始，支持小数。起止时间同时为 `null` 或同时为非负数，结束时间大于等于开始时间。缺失的单个时间戳返回 `null`。
 - `date` 是 `YYYY-MM-DD` 格式的课次日期。数据库中的操作时间 `created_at` 使用 Unix 整数秒。课件 `page` 为从 1 开始的整数。
 - 响应中标为可空的字段始终返回。空笔记在模型中存为 `null`，时间轴无笔记摘要时返回 `null`。
 
@@ -15,7 +15,7 @@
 | --- | --- |
 | 线索 `status` | `pending` 待复核、`confirmed` 已确认、`ignored` 已忽略、`modified` 已修改、`completed` 已完成 |
 | 证据 `type` | `transcript` 转写、`slide` 课件、`note` 笔记、`question_mark` 疑问标记 |
-| 材料 `type` | `audio` 录音、`transcript` 转写、`slide` 课件、`note` 笔记 |
+| 材料 `type` | `transcript` 转写、`slide` 课件、`note` 文本或图片笔记 |
 | 材料 `status` | `pending` 已接收且待处理、`completed` 已就绪 |
 | 课次 `material_status` | 有至少一份材料就绪时返回 `completed`，否则返回 `pending`，包括尚无材料的课次 |
 
@@ -61,8 +61,9 @@
 | --- | --- | --- |
 | `type` | 字符串 | 必填，取材料类型枚举值 |
 | `file` | 二进制文件 | 必填，单个文件大于 0 字节且不超过 50 MiB（52,428,800 字节） |
+| `caption` | 字符串 | 可选；`note` 类型上传图片时作为图片笔记摘要保存 |
 
-`audio` 接受 MP3、WAV、M4A，`transcript` 接受 TXT、SRT、VTT，`slide` 接受 PDF、PPTX，`note` 接受 TXT、MD。文本文件使用 UTF-8。扩展名按大小写不敏感比较，文件内容须符合对应格式。`filename` 为上传文件名，`material_id` 为创建后分配的材料 ID。
+`transcript` 接受 TXT、SRT、VTT，`slide` 接受 PDF、PPT、PPTX，`note` 接受 TXT、MD、JPG、JPEG、PNG、WEBP。文本文件使用 UTF-8。扩展名按大小写不敏感比较，文件内容须符合对应格式；旧版 `.ppt` 按 OLE 复合文档头校验，图片按文件头校验。`filename` 为上传文件名，`material_id` 为创建后分配的材料 ID。图片笔记上传后会立即保存并返回 `completed`；其他材料在后端解析器完成前返回 `pending`。
 
 **201 Created**
 
@@ -261,6 +262,107 @@
 ]
 ~~~
 
+## 9. `POST /api/courses`
+
+新建课程。请求体为 JSON 对象。`name` 必填；`course_code` 可选，省略时由服务端生成 `COURSE-` 开头的编码。`course_code` 全局唯一，重复时返回 409。新课程的课次数为 0。
+
+**请求示例**
+
+~~~json
+{
+  "name": "操作系统",
+  "course_code": "CS-OS"
+}
+~~~
+
+**201 Created**
+
+~~~json
+{
+  "id": "course-7c9a2f9b0b5c4f9f8a1d2e3f4a5b6c7d",
+  "name": "操作系统",
+  "course_code": "CS-OS",
+  "session_count": 0
+}
+~~~
+
+## 10. `POST /api/courses/{course_id}/sessions`
+
+在指定课程下新建课次。请求体 `title` 与 `date` 必填，日期格式为 `YYYY-MM-DD`。新课次没有材料时 `material_status` 为 `pending`。课程不存在返回 404。
+
+**请求示例**
+
+~~~json
+{
+  "title": "进程与线程",
+  "date": "2026-12-18"
+}
+~~~
+
+**201 Created**
+
+~~~json
+{
+  "id": "session-0f7e6d5c4b3a2f1e0d9c8b7a6f5e4d3c",
+  "title": "进程与线程",
+  "date": "2026-12-18",
+  "material_status": "pending"
+}
+~~~
+
+## 11. `GET /api/sessions/{session_id}/materials`
+
+返回该课次的材料数组，用于页面展示课堂资源。`file_url` 在本机可读取对应文件且扩展名一致时返回 `/files/{material_id}`，否则为 `null`；`caption` 为笔记摘要，没有时返回 `null`。图片笔记与普通文本、课件、转写材料都使用同一接口。
+
+**200 OK**
+
+~~~json
+[
+  {
+    "material_id": "material-001",
+    "type": "note",
+    "filename": "handwritten-notes.jpg",
+    "status": "completed",
+    "file_url": "/files/material-001",
+    "caption": "手写笔记：三种遍历的访问顺序"
+  }
+]
+~~~
+
+## 12. `GET /api/sessions/{session_id}/media-links`
+
+返回该课次的可选视频外链数组。首期不要求上传视频文件；`kind` 固定为 `video`，`url` 必须为 `http://` 或 `https://` 链接。视频地址可以是 MP4、WebM 或 HLS 的 `playlist.m3u8`；前端对 M3U8 使用 `hls.js` 播放，非直链平台页面只提供外部打开。
+
+## 13. `POST /api/sessions/{session_id}/media-links`
+
+新增一个视频外链。课次不存在时返回 404；链接协议或字段校验失败时返回 422。
+
+**请求示例**
+
+~~~json
+{
+  "kind": "video",
+  "title": "二叉树遍历录播",
+  "url": "https://example.com/lesson.mp4"
+}
+~~~
+
+**201 Created**
+
+~~~json
+{
+  "id": "media-7c9a2f9b0b5c4f9f8a1d2e3f4a5b6c7d",
+  "session_id": "session-001",
+  "kind": "video",
+  "title": "二叉树遍历录播",
+  "url": "https://example.com/lesson.mp4"
+}
+~~~
+
+## 14. `GET /files/{material_id}`
+
+读取本机保存的材料文件，用于 PDF 内嵌预览、图片笔记预览和材料文件打开。材料不存在或文件不可用时返回 404。
+
 ## 统一错误响应
 
 所有错误沿用以下对象格式。按 `code` 分支，`detail` 用于直接展示。
@@ -273,8 +375,10 @@
 | --- | --- | --- |
 | 400 | `INVALID_FILE` | 文件为空，或文件内容损坏 |
 | 404 | `COURSE_NOT_FOUND` | 路径中的课程不存在 |
+| 409 | `COURSE_CODE_EXISTS` | 新建课程时课程编码重复 |
 | 404 | `SESSION_NOT_FOUND` | 路径中的课次不存在 |
 | 404 | `CLUE_NOT_FOUND` | 路径中的线索无法找到或未发布 |
+| 404 | `FILE_NOT_FOUND` | 材料文件不存在或不可读取 |
 | 413 | `FILE_TOO_LARGE` | 单文件超过大小限制 |
 | 415 | `UNSUPPORTED_FILE_TYPE` | 文件格式与材料类型不匹配或格式不受支持 |
 | 422 | `VALIDATION_ERROR` | 入参缺失、ID 格式错误、枚举非法或请求体校验失败 |

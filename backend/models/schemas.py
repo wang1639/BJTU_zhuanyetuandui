@@ -25,7 +25,6 @@ class EvidenceType(StrEnum):
 
 
 class MaterialType(StrEnum):
-    audio = "audio"
     transcript = "transcript"
     slide = "slide"
     note = "note"
@@ -36,8 +35,13 @@ class MaterialStatus(StrEnum):
     completed = "completed"
 
 
+class MediaLinkKind(StrEnum):
+    video = "video"
+
+
 ResourceId = Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+MediaUrl = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048, pattern=r"^https?://")]
 Seconds = Annotated[float, SchemaField(strict=True, ge=0, allow_inf_nan=False)]
 Count = Annotated[int, SchemaField(strict=True, ge=0)]
 Page = Annotated[int, SchemaField(strict=True, ge=1)]
@@ -74,6 +78,11 @@ class TimeRange(Schema):
 class CourseUpdate(Schema):
     name: Text
     course_code: Text = Field(unique=True)
+
+
+class CourseCreateRequest(Schema):
+    name: Text
+    course_code: Text | None = None
 
 
 class CourseCreate(CourseUpdate, Record):
@@ -120,6 +129,25 @@ class MaterialResponse(Schema):
     status: MaterialStatus
 
     model_config = ConfigDict(populate_by_name=True)
+
+
+class MaterialListItem(MaterialResponse):
+    file_url: Text | None = None
+    caption: Text | None = None
+
+
+class MediaLinkUpdate(Schema):
+    kind: MediaLinkKind
+    title: Text
+    url: MediaUrl
+
+
+class MediaLinkCreate(MediaLinkUpdate, Record):
+    session_id: ResourceId = Field(foreign_key="class_session.id", index=True)
+
+
+class MediaLinkResponse(MediaLinkCreate):
+    pass
 
 
 class TranscriptSegmentUpdate(TimeRange):

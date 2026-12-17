@@ -10,18 +10,19 @@ from fastapi import HTTPException, UploadFile
 from sqlmodel import Session
 
 from ..database import DATABASE_PATH
-from ..models import Material
-from ..models.schemas import MaterialCreate, MaterialResponse, MaterialType
+from ..models import Material, Note
+from ..models.schemas import MaterialCreate, MaterialResponse, MaterialStatus, MaterialType, NoteCreate
 
 UPLOAD_DIR = DATABASE_PATH.parent / "uploads"
 MAX_FILE_SIZE = 50 * 1024 * 1024
 CHUNK_SIZE = 64 * 1024
+OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 EXTENSIONS = {
-    MaterialType.audio: {".mp3", ".wav", ".m4a"},
     MaterialType.transcript: {".txt", ".srt", ".vtt"},
-    MaterialType.slide: {".pdf", ".pptx"},
-    MaterialType.note: {".txt", ".md"},
+    MaterialType.slide: {".pdf", ".pptx", ".ppt"},
+    MaterialType.note: {".txt", ".md", ".jpg", ".jpeg", ".png", ".webp"},
 }
+NOTE_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 SRT_HEADER = re.compile(r"\s*[0-9]+\r?\n[0-9]{2,}:[0-9]{2}:[0-9]{2},[0-9]{3}[ \t]+-->")
 
 
@@ -44,9 +45,20 @@ def validate_text(file: BinaryIO, extension: str) -> bool:
     return True
 
 
+def is_image_extension(extension: str) -> bool:
+    return extension.lower() in NOTE_IMAGE_EXTENSIONS
+
+
 def has_expected_format(file: BinaryIO, extension: str) -> bool:
     if extension in {".txt", ".md", ".srt", ".vtt"}:
         return validate_text(file, extension)
+    if extension in NOTE_IMAGE_EXTENSIONS:
+        header = file.read(12)
+        if extension in {".jpg", ".jpeg"}:
+            return header.startswith(b"\xff\xd8\xff")
+        if extension == ".png":
+            return header.startswith(b"\x89PNG\r\n\x1a\n")
+        return header.startswith(b"RIFF") and header[8:12] == b"WEBP"
     if extension == ".pptx":
         try:
             with ZipFile(file) as archive:
@@ -62,6 +74,9 @@ def has_expected_format(file: BinaryIO, extension: str) -> bool:
         return True
 
     header = file.read(12)
+    if extension == ".ppt":
+        # PowerPoint 97-2003 使用 OLE 复合文档容器，不是 ZIP。
+        return header.startswith(OLE_MAGIC)
     if extension == ".pdf":
         if not header.startswith(b"%PDF-"):
             return False
@@ -76,7 +91,29 @@ def has_expected_format(file: BinaryIO, extension: str) -> bool:
     return header.startswith(b"ID3") or (len(header) >= 4 and header[0] == 0xFF and header[1] & 0xE0 == 0xE0)
 
 
-def save_material(db: Session, session_id: str, material_type: MaterialType, upload: UploadFile) -> MaterialResponse:
+def material_path(material: Material) -> Path:
+    path = Path(material.storage_path)
+    if not path.is_absolute():
+        path = DATABASE_PATH.parent.parent / path
+    return path
+
+
+def material_file_url(material: Material) -> str | None:
+    path = material_path(material)
+    if not path.is_file():
+        return None
+    if path.suffix.lower() != Path(material.filename).suffix.lower():
+        return None
+    return f"/files/{material.id}"
+
+
+def save_material(
+    db: Session,
+    session_id: str,
+    material_type: MaterialType,
+    upload: UploadFile,
+    caption: str | None = None,
+) -> MaterialResponse:
     file = upload.file
     size = file.seek(0, 2)
     if size == 0:
@@ -95,12 +132,15 @@ def save_material(db: Session, session_id: str, material_type: MaterialType, upl
 
     material_id = f"material-{uuid4().hex}"
     destination = UPLOAD_DIR / f"{material_id}{extension}"
+    is_note_image = material_type == MaterialType.note and is_image_extension(extension)
+    status = MaterialStatus.completed if is_note_image else MaterialStatus.pending
     data = MaterialCreate(
         id=material_id,
         session_id=session_id,
         type=material_type,
         filename=filename,
         storage_path=str(destination),
+        status=status,
     )
     material = Material.model_validate(data)
     response = MaterialResponse.model_validate(material)
@@ -111,6 +151,12 @@ def save_material(db: Session, session_id: str, material_type: MaterialType, upl
         with output:
             copyfileobj(file, output, length=CHUNK_SIZE)
         db.add(material)
+        if is_note_image and caption and caption.strip():
+            db.add(Note.model_validate(NoteCreate(
+                id=f"note-{uuid4().hex}",
+                material_id=material_id,
+                text=caption.strip(),
+            )))
         db.commit()
     except Exception:
         try:

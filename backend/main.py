@@ -9,7 +9,7 @@ from sqlalchemy import Engine
 from sqlmodel import Session
 from starlette.exceptions import HTTPException
 
-from .api import courses, knowledge_points, review_clues, sessions
+from .api import courses, files, knowledge_points, media_links, review_clues, sessions
 from .database import engine, get_session, init_db
 from .models.schemas import ErrorResponse
 
@@ -75,8 +75,9 @@ def create_app(db_engine: Engine = engine) -> FastAPI:
     app.add_exception_handler(HTTPException, handle_http_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
     app.add_exception_handler(Exception, handle_internal_error)
-    for module in (courses, sessions, review_clues, knowledge_points):
+    for module in (courses, sessions, review_clues, knowledge_points, media_links):
         app.include_router(module.router, prefix="/api")
+    app.include_router(files.router)
     return app
 
 
