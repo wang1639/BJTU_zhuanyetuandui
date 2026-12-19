@@ -21,6 +21,7 @@ function isImageNote(material: MaterialItem): boolean {
 
 function materialGlyph(material: MaterialItem): string {
   if (isImageNote(material)) return '图'
+  if (material.type === 'audio') return '音'
   if (material.type === 'transcript') return '转'
   if (material.type === 'slide') return '课'
   return '记'
@@ -65,7 +66,7 @@ function mediaBadge(): string {
 
     <div v-if="materials.length === 0 && mediaLinks.length === 0" class="resources-empty">
       <p>还没有课堂资源。</p>
-      <small>点击右上方「导入材料」上传课件、转写或图片笔记，也可以添加一个视频链接。</small>
+      <small>点击右上方「导入材料」上传课堂录音、课件、转写或图片笔记，也可以添加一个视频链接。</small>
     </div>
 
     <div v-else class="resources-layout">

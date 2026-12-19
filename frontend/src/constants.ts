@@ -32,6 +32,7 @@ export const EVIDENCE_TYPE_LABELS: Record<EvidenceType, string> = {
 }
 
 export const MATERIAL_TYPE_LABELS: Record<MaterialType, string> = {
+  audio: '课堂录音',
   transcript: '转写',
   slide: '课件',
   note: '文本笔记',
@@ -64,6 +65,13 @@ export const MATERIAL_OPTIONS: Array<{
     accept: '.txt,.md,.jpg,.jpeg,.png,.webp',
     hint: '文本笔记、手写笔记照片；图片可填写一段摘要',
     formats: 'TXT / MD / JPG / PNG / WEBP',
+  },
+  {
+    type: 'audio',
+    label: '课堂录音',
+    accept: '.mp3,.wav,.m4a',
+    hint: '录音将用于语音识别，生成带时间戳的课堂转写文本',
+    formats: 'MP3 / WAV / M4A',
   },
 ]
 

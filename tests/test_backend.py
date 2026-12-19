@@ -288,6 +288,22 @@ def test_upload_legacy_ppt(client, db_engine):
     assert invalid.json()["code"] == "UNSUPPORTED_FILE_TYPE"
 
 
+def test_upload_classroom_audio(client, db_engine):
+    import_sample(db_engine)
+    content = b"ID3" + b"\x00" * 512
+    response = client.post(
+        f"/api/sessions/{SESSION_ID}/materials",
+        data={"type": "audio"},
+        files={"file": ("lecture.mp3", content, "audio/mpeg")},
+    )
+    assert response.status_code == 201
+    material = response.json()
+    assert material["type"] == "audio"
+    assert material["status"] == "pending"
+    for path in UPLOAD_DIR.glob(f"{material['material_id']}*"):
+        path.unlink()
+
+
 def test_upload_image_note_and_list_materials(client, db_engine):
     import_sample(db_engine)
     content = b"\xff\xd8\xff\xe0" + b"\x00" * 512

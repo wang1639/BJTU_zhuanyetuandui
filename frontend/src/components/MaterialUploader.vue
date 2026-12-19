@@ -39,6 +39,7 @@ const uploadedIsImage = computed(
     uploaded.value?.type === 'note' &&
     /\.(jpe?g|png|webp)$/i.test(uploaded.value.filename),
 )
+const uploadedIsAudio = computed(() => uploaded.value?.type === 'audio')
 const canSubmit = computed(
   () =>
     Boolean(selectedFile.value) &&
@@ -217,6 +218,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <p v-if="uploadedIsImage">
                 图片笔记「{{ uploaded.filename }}」已保存。可在本课次的「课堂资源」中查看；
                 手写识别（OCR）暂未接入，填写摘要后摘要文字会作为笔记保存。
+              </p>
+              <p v-else-if="uploadedIsAudio">
+                课堂录音「{{ uploaded.filename }}」已保存。语音识别（ASR）解析入口暂未接入，
+                后续会生成带时间戳的转写文本并进入时间轴。
               </p>
               <p v-else>
                 {{ MATERIAL_TYPE_LABELS[uploaded.type] }}「{{ uploaded.filename }}」已保存。

@@ -18,6 +18,7 @@ MAX_FILE_SIZE = 50 * 1024 * 1024
 CHUNK_SIZE = 64 * 1024
 OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 EXTENSIONS = {
+    MaterialType.audio: {".mp3", ".wav", ".m4a"},
     MaterialType.transcript: {".txt", ".srt", ".vtt"},
     MaterialType.slide: {".pdf", ".pptx", ".ppt"},
     MaterialType.note: {".txt", ".md", ".jpg", ".jpeg", ".png", ".webp"},

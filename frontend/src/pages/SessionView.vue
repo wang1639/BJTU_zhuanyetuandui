@@ -5,6 +5,7 @@ import ClueDetail from '../components/ClueDetail.vue'
 import ClueList from '../components/ClueList.vue'
 import MaterialUploader from '../components/MaterialUploader.vue'
 import MediaLinkDialog from '../components/MediaLinkDialog.vue'
+import ReviewPipeline from '../components/ReviewPipeline.vue'
 import SessionHeader from '../components/SessionHeader.vue'
 import SessionResources from '../components/SessionResources.vue'
 import TimelinePanel from '../components/TimelinePanel.vue'
@@ -12,6 +13,7 @@ import { reviewService } from '../services'
 import type {
   ClueStatus,
   Course,
+  KnowledgePoint,
   MaterialItem,
   MediaLink,
   ReviewClue,
@@ -35,6 +37,7 @@ const session = ref<Session | null>(null)
 const timeline = ref<TimelineItem[]>([])
 const materials = ref<MaterialItem[]>([])
 const mediaLinks = ref<MediaLink[]>([])
+const knowledgePoints = ref<KnowledgePoint[]>([])
 const allClues = ref<ReviewClueListItem[]>([])
 const filterStatus = ref<ClueStatus | 'all'>('all')
 const selectedClueId = ref<string | null>(null)
@@ -56,9 +59,14 @@ const processedClues = computed(
   () => allClues.value.filter((clue) => clue.status !== 'pending').length,
 )
 
+function evidenceCount(clue: ReviewClueListItem): number {
+  return Object.values(clue.evidence_summary).reduce((sum, count) => sum + count, 0)
+}
+
 function pickDefaultClue(): string | null {
-  const pending = allClues.value.find((clue) => clue.status === 'pending')
-  return pending?.id ?? allClues.value[0]?.id ?? null
+  const pending = allClues.value.filter((clue) => clue.status === 'pending')
+  const candidates = pending.length > 0 ? pending : allClues.value
+  return [...candidates].sort((a, b) => evidenceCount(b) - evidenceCount(a))[0]?.id ?? null
 }
 
 watch(
@@ -91,12 +99,14 @@ async function loadPage(): Promise<void> {
   pageError.value = ''
   try {
     const { foundCourse, foundSession } = await resolveSession()
-    const [loadedTimeline, loadedClues, loadedMaterials, loadedMediaLinks] = await Promise.all([
-      reviewService.listTimeline(sessionId.value),
-      reviewService.listReviewClues(sessionId.value),
-      reviewService.listMaterials(sessionId.value),
-      reviewService.listMediaLinks(sessionId.value),
-    ])
+    const [loadedTimeline, loadedClues, loadedMaterials, loadedMediaLinks, loadedKnowledgePoints] =
+      await Promise.all([
+        reviewService.listTimeline(sessionId.value),
+        reviewService.listReviewClues(sessionId.value),
+        reviewService.listMaterials(sessionId.value),
+        reviewService.listMediaLinks(sessionId.value),
+        reviewService.listKnowledgePoints({ course_id: foundCourse.id }),
+      ])
     if (sequence !== loadSequence) return
 
     course.value = foundCourse
@@ -105,6 +115,7 @@ async function loadPage(): Promise<void> {
     allClues.value = loadedClues
     materials.value = loadedMaterials
     mediaLinks.value = loadedMediaLinks
+    knowledgePoints.value = loadedKnowledgePoints
     activeTime.value = null
 
     if (!selectedClueId.value || !loadedClues.some((clue) => clue.id === selectedClueId.value)) {
@@ -231,6 +242,15 @@ watch([sessionId, courseIdQuery], loadPage, { immediate: true })
         :total-clues="allClues.length"
         :processed-clues="processedClues"
         @upload="openUpload"
+      />
+
+      <ReviewPipeline
+        :materials="materials"
+        :media-links="mediaLinks"
+        :timeline="timeline"
+        :clues="allClues"
+        :knowledge-points="knowledgePoints"
+        :processed-count="processedClues"
       />
 
       <SessionResources

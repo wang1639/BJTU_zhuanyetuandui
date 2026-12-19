@@ -12,7 +12,7 @@ export type ClueStatus =
 
 export type EvidenceType = 'transcript' | 'slide' | 'note' | 'question_mark'
 
-export type MaterialType = 'transcript' | 'slide' | 'note'
+export type MaterialType = 'audio' | 'transcript' | 'slide' | 'note'
 
 export type MaterialStatus = 'pending' | 'completed'
 

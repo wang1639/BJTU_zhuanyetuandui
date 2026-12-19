@@ -87,7 +87,7 @@ onMounted(load)
       <div>
         <p class="eyebrow">课程工作台</p>
         <h1>我的课程</h1>
-        <p class="page-subtitle">从一节课开始，把课堂里的疑问整理成自己的理解。</p>
+        <p class="page-subtitle">导入课堂材料，沿着内容解析、证据对齐与线索反馈，完成一节课的复盘。</p>
       </div>
       <div v-if="!loading && !error" class="page-heading-actions">
         <div v-if="courses.length > 0" class="summary-pair">

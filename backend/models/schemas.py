@@ -25,6 +25,7 @@ class EvidenceType(StrEnum):
 
 
 class MaterialType(StrEnum):
+    audio = "audio"
     transcript = "transcript"
     slide = "slide"
     note = "note"

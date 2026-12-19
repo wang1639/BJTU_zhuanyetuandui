@@ -25,7 +25,7 @@ import {
 } from './mockData'
 import type { ReviewService } from './reviewService'
 
-const STORAGE_KEY = 'classroom-review-mock-clues-v1'
+const STORAGE_KEY = 'classroom-review-mock-clues-v2'
 const COURSES_KEY = 'classroom-review-mock-courses-v1'
 const SESSIONS_KEY = 'classroom-review-mock-sessions-v1'
 const MEDIA_LINKS_KEY = 'classroom-review-mock-media-links-v1'

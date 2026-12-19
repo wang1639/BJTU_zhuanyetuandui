@@ -15,7 +15,7 @@
 | --- | --- |
 | 线索 `status` | `pending` 待复核、`confirmed` 已确认、`ignored` 已忽略、`modified` 已修改、`completed` 已完成 |
 | 证据 `type` | `transcript` 转写、`slide` 课件、`note` 笔记、`question_mark` 疑问标记 |
-| 材料 `type` | `transcript` 转写、`slide` 课件、`note` 文本或图片笔记 |
+| 材料 `type` | `audio` 课堂录音、`transcript` 转写、`slide` 课件、`note` 文本或图片笔记 |
 | 材料 `status` | `pending` 已接收且待处理、`completed` 已就绪 |
 | 课次 `material_status` | 有至少一份材料就绪时返回 `completed`，否则返回 `pending`，包括尚无材料的课次 |
 
@@ -63,7 +63,7 @@
 | `file` | 二进制文件 | 必填，单个文件大于 0 字节且不超过 50 MiB（52,428,800 字节） |
 | `caption` | 字符串 | 可选；`note` 类型上传图片时作为图片笔记摘要保存 |
 
-`transcript` 接受 TXT、SRT、VTT，`slide` 接受 PDF、PPT、PPTX，`note` 接受 TXT、MD、JPG、JPEG、PNG、WEBP。文本文件使用 UTF-8。扩展名按大小写不敏感比较，文件内容须符合对应格式；旧版 `.ppt` 按 OLE 复合文档头校验，图片按文件头校验。`filename` 为上传文件名，`material_id` 为创建后分配的材料 ID。图片笔记上传后会立即保存并返回 `completed`；其他材料在后端解析器完成前返回 `pending`。
+`audio` 接受 MP3、WAV、M4A，`transcript` 接受 TXT、SRT、VTT，`slide` 接受 PDF、PPT、PPTX，`note` 接受 TXT、MD、JPG、JPEG、PNG、WEBP。文本文件使用 UTF-8。扩展名按大小写不敏感比较，文件内容须符合对应格式；旧版 `.ppt` 按 OLE 复合文档头校验，图片按文件头校验，录音按音频文件头校验。`filename` 为上传文件名，`material_id` 为创建后分配的材料 ID。图片笔记上传后会立即保存并返回 `completed`；其他材料（包括等待 ASR 的录音）在后端解析器完成前返回 `pending`。
 
 **201 Created**
 

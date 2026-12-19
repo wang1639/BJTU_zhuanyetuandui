@@ -76,6 +76,17 @@ export const mockTimelineBySession: Record<string, TimelineItem[]> = {
       knowledge_point_ids: ['kp-ds-traversal'],
     },
     {
+      start_time: 74,
+      end_time: 96,
+      transcript:
+        '递归遍历遇到空结点直接返回。先序、中序和后序的递归结构相同，只改变访问根结点的位置。',
+      slide_id: null,
+      page: null,
+      note_excerpt: null,
+      question_mark: null,
+      knowledge_point_ids: ['kp-ds-recursion'],
+    },
+    {
       start_time: null,
       end_time: null,
       transcript: null,
@@ -160,6 +171,24 @@ export const mockKnowledgePoints: KnowledgePoint[] = [
 
 export const mockClues: ReviewClue[] = [
   {
+    id: 'clue-ds-recursion',
+    knowledge_point: '遍历的递归实现',
+    prompt: '请回忆「遍历的递归实现」的核心要点，再对照课堂材料。',
+    reason: '模拟规则：该知识点关联了可复查的课堂材料。',
+    status: 'pending',
+    confidence: null,
+    student_answer: null,
+    modified_text: null,
+    evidence: [
+      {
+        type: 'transcript',
+        start_time: 74,
+        end_time: 96,
+        text: '递归遍历遇到空结点直接返回。先序、中序和后序的递归结构相同，只改变访问根结点的位置。',
+      },
+    ],
+  },
+  {
     id: 'clue-ds-traversal',
     knowledge_point: '二叉树的遍历',
     prompt: '请用自己的话回答「二叉树的遍历」的疑问。',
@@ -188,33 +217,6 @@ export const mockClues: ReviewClue[] = [
         type: 'question_mark',
         timestamp: null,
         text: '后序遍历什么时候访问根结点？',
-      },
-    ],
-  },
-  {
-    id: 'clue-ds-recursion',
-    knowledge_point: '遍历的递归实现',
-    prompt: '尝试写出三种遍历的递归函数结构。',
-    reason: '模拟规则：课堂讲解了遍历顺序，笔记尚未记录递归实现。',
-    status: 'completed',
-    confidence: 0.72,
-    student_answer: '先写访问根结点，再递归左、右子树；中序在两次递归之间访问。',
-    modified_text: '三种递归遍历只需要调整访问根结点的位置。',
-    evidence: [
-      {
-        type: 'transcript',
-        start_time: 42.5,
-        end_time: 69,
-        text: '先序遍历先访问根结点，再遍历左子树和右子树。中序遍历在两棵子树之间访问根结点，后序遍历最后访问根结点。',
-      },
-      {
-        type: 'note',
-        text: '先序是根、左、右。中序是左、根、右。',
-      },
-      {
-        type: 'slide',
-        page: 1,
-        file_url: sampleSlidePdf,
       },
     ],
   },
