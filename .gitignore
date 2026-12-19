@@ -17,3 +17,6 @@ frontend/*.tsbuildinfo
 # OS / editor
 .DS_Store
 Thumbs.db
+
+# Office lock files
+~$*

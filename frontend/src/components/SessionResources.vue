@@ -9,10 +9,6 @@ const props = defineProps<{
   mediaLinks: MediaLink[]
 }>()
 
-const emit = defineEmits<{
-  'open-media-dialog': []
-}>()
-
 const playingId = ref<string | null>(null)
 
 function isImageNote(material: MaterialItem): boolean {
@@ -59,14 +55,11 @@ function mediaBadge(): string {
         <p class="eyebrow">课堂资源</p>
         <h2 id="resources-heading">材料与视频</h2>
       </div>
-      <button type="button" class="button button-secondary compact-button" @click="emit('open-media-dialog')">
-        <span aria-hidden="true">+</span> 添加视频链接
-      </button>
     </header>
 
     <div v-if="materials.length === 0 && mediaLinks.length === 0" class="resources-empty">
       <p>还没有课堂资源。</p>
-      <small>点击右上方「导入材料」上传课堂录音、课件、转写或图片笔记，也可以添加一个视频链接。</small>
+      <small>点击右上方「导入材料」上传课堂录音、课件、转写或图片笔记，也可以在同一个窗口中添加视频链接。</small>
     </div>
 
     <div v-else class="resources-layout">

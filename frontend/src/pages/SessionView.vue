@@ -4,7 +4,6 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import ClueDetail from '../components/ClueDetail.vue'
 import ClueList from '../components/ClueList.vue'
 import MaterialUploader from '../components/MaterialUploader.vue'
-import MediaLinkDialog from '../components/MediaLinkDialog.vue'
 import ReviewPipeline from '../components/ReviewPipeline.vue'
 import SessionHeader from '../components/SessionHeader.vue'
 import SessionResources from '../components/SessionResources.vue'
@@ -45,7 +44,6 @@ const activeTime = ref<number | null>(null)
 const pageLoading = ref(true)
 const pageError = ref('')
 const uploadOpen = ref(false)
-const mediaDialogOpen = ref(false)
 const detailKey = ref(0)
 let loadSequence = 0
 
@@ -206,7 +204,6 @@ async function handleUploaded(): Promise<void> {
 }
 
 async function handleMediaCreated(): Promise<void> {
-  mediaDialogOpen.value = false
   await refreshResources()
 }
 
@@ -257,11 +254,7 @@ watch([sessionId, courseIdQuery], loadPage, { immediate: true })
         :processed-count="processedClues"
       />
 
-      <SessionResources
-        :materials="materials"
-        :media-links="mediaLinks"
-        @open-media-dialog="mediaDialogOpen = true"
-      />
+      <SessionResources :materials="materials" :media-links="mediaLinks" />
 
       <div class="review-layout">
         <ClueList
@@ -298,12 +291,7 @@ watch([sessionId, courseIdQuery], loadPage, { immediate: true })
         :session-id="session.id"
         @close="uploadOpen = false"
         @uploaded="handleUploaded"
-      />
-      <MediaLinkDialog
-        :open="mediaDialogOpen"
-        :session-id="session.id"
-        @close="mediaDialogOpen = false"
-        @created="handleMediaCreated"
+        @media-created="handleMediaCreated"
       />
     </template>
   </div>
