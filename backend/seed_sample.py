@@ -118,9 +118,13 @@ def import_sample(db_engine: Engine = engine, sample_path: Path = SAMPLE_PATH) -
     return inserted
 
 
-if __name__ == "__main__":
+def main() -> None:
     try:
         count = import_sample()
         print(f"样例导入完成，新增 {count} 条记录。数据库位于 {DATABASE_PATH}")
     finally:
         engine.dispose()
+
+
+if __name__ == "__main__":
+    main()

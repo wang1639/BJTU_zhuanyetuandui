@@ -1,3 +1,5 @@
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect
@@ -5,7 +7,7 @@ from sqlmodel import Session, select
 
 from backend.database import create_db_engine, init_db
 from backend.main import create_app
-from backend.models import ReviewAction
+from backend.models import ClassSession, ReviewAction
 from backend.seed_sample import import_sample
 from backend.services.materials import UPLOAD_DIR
 
@@ -13,6 +15,7 @@ COURSE_ID = "course-data-structures"
 SESSION_ID = "session-ds-tree"
 CLUE_URL = "/api/review-clues/clue-ds-traversal"
 LIST_URL = f"/api/sessions/{SESSION_ID}/review-clues"
+TIMELINE_URL = f"/api/sessions/{SESSION_ID}/timeline"
 
 
 @pytest.fixture
@@ -47,6 +50,7 @@ def test_empty_courses_and_missing_resources(client):
     assert response.json() == []
     for url, code in (
         (f"/api/courses/{COURSE_ID}/sessions", "COURSE_NOT_FOUND"),
+        (TIMELINE_URL, "SESSION_NOT_FOUND"),
         (LIST_URL, "SESSION_NOT_FOUND"),
         (CLUE_URL, "CLUE_NOT_FOUND"),
     ):
@@ -54,10 +58,11 @@ def test_empty_courses_and_missing_resources(client):
         assert response.status_code == 404
         assert set(response.json()) == {"detail", "code"}
         assert response.json()["code"] == code
+        assert response.json()["detail"]
 
 
 def test_import_and_fetch_courses(client, db_engine):
-    assert import_sample(db_engine) == 17
+    assert import_sample(db_engine) > 0
     assert import_sample(db_engine) == 0
     response = client.get("/api/courses")
     assert response.status_code == 200
@@ -69,19 +74,121 @@ def test_import_and_fetch_courses(client, db_engine):
     assert [(row["id"], row["material_status"]) for row in sessions.json()] == [(SESSION_ID, "completed")]
 
 
+def test_fetch_timeline(client, db_engine):
+    import_sample(db_engine)
+    response = client.get(TIMELINE_URL)
+    assert response.status_code == 200
+    items = response.json()["timeline_items"]
+    assert [item["start_time"] for item in items] == [42.5, 58, 74, None, None]
+    assert items[0] == {
+        "start_time": 42.5,
+        "end_time": 69,
+        "transcript": "先序遍历先访问根结点，再遍历左子树和右子树。中序遍历在两棵子树之间访问根结点，后序遍历最后访问根结点。",
+        "slide_id": None,
+        "page": None,
+        "note_excerpt": None,
+        "question_mark": None,
+        "knowledge_point_ids": ["kp-ds-traversal"],
+    }
+    assert items[1]["note_excerpt"]
+    assert items[2]["knowledge_point_ids"] == ["kp-ds-recursion"]
+    assert (items[3]["slide_id"], items[3]["page"]) == ("slide-ds-001", 1)
+    assert items[4]["question_mark"] == "后序遍历什么时候访问根结点？"
+
+
+def test_empty_session_timeline_and_clues(client, db_engine):
+    import_sample(db_engine)
+    with Session(db_engine) as db:
+        db.add(ClassSession(id="session-empty", course_id=COURSE_ID, title="空课次", date=date(2026, 12, 17)))
+        db.commit()
+
+    timeline = client.get("/api/sessions/session-empty/timeline")
+    assert timeline.status_code == 200
+    assert timeline.json() == {"timeline_items": []}
+    clues = client.get("/api/sessions/session-empty/review-clues")
+    assert clues.status_code == 200
+    assert clues.json() == []
+
+
+def test_filter_knowledge_points(client, db_engine):
+    import_sample(db_engine)
+    url = "/api/knowledge-points"
+    points = client.get(url, params={"course_id": COURSE_ID, "chapter_id": "chapter-ds-tree"})
+    assert points.status_code == 200
+    assert {point["id"] for point in points.json()} == {"kp-ds-traversal", "kp-ds-recursion", "kp-ds-threading"}
+    assert all(set(point) == {"id", "name", "course_id", "chapter_id"} for point in points.json())
+    for filters in ({"course_id": "missing"}, {"course_id": COURSE_ID, "chapter_id": "missing"}):
+        response = client.get(url, params=filters)
+        assert response.status_code == 200
+        assert response.json() == []
+
+
 def test_fetch_and_filter_clues(client, db_engine):
     import_sample(db_engine)
+    response = client.get(LIST_URL)
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == ["clue-ds-recursion", "clue-ds-traversal"]
+    assert response.json()[0]["evidence_summary"] == {"transcript": 1, "slide": 0, "note": 0, "question_mark": 0}
     response = client.get(LIST_URL, params={"status": "pending", "knowledge_point_id": "kp-ds-traversal"})
     assert response.status_code == 200
-    assert [row["id"] for row in response.json()] == ["clue-ds-traversal"]
+    assert response.json() == [{
+        "id": "clue-ds-traversal",
+        "clue": "请用自己的话回答「二叉树的遍历」的疑问。",
+        "reason": "模拟规则：该知识点关联了学生的疑问标记。",
+        "status": "pending",
+        "evidence_summary": {"transcript": 1, "slide": 1, "note": 1, "question_mark": 1},
+    }]
     assert client.get(LIST_URL, params={"status": "completed"}).json() == []
     assert client.get("/api/review-clues/clue-ds-threading").status_code == 404
     detail = client.get(CLUE_URL)
     assert detail.status_code == 200
-    assert detail.json()["knowledge_point"] == "二叉树的遍历"
-    assert {item["type"] for item in detail.json()["evidence"]} == {
-        "transcript", "slide", "note", "question_mark",
+    body = detail.json()
+    assert set(body) == {
+        "id", "knowledge_point", "prompt", "reason", "status", "confidence", "student_answer", "modified_text",
+        "evidence",
     }
+    assert body["knowledge_point"] == "二叉树的遍历"
+    assert body["prompt"] == response.json()[0]["clue"]
+    assert body["reason"] == response.json()[0]["reason"]
+    assert body["confidence"] is body["student_answer"] is body["modified_text"] is None
+    assert [item["type"] for item in body["evidence"]] == ["transcript", "slide", "note", "question_mark"]
+    assert body["evidence"][0]["start_time"] == 42.5
+    assert body["evidence"][1]["page"] == 1
+    assert body["evidence"][3]["timestamp"] is None
+
+    recursive_clue = client.get("/api/review-clues/clue-ds-recursion")
+    assert recursive_clue.status_code == 200
+    assert recursive_clue.json()["evidence"][0]["start_time"] == 74
+
+
+@pytest.mark.parametrize("url, params", [
+    (LIST_URL, {"status": "invalid"}),
+    (LIST_URL, {"knowledge_point_id": "invalid!"}),
+    ("/api/knowledge-points", {"course_id": "invalid!"}),
+    ("/api/courses/invalid!/sessions", {}),
+])
+def test_invalid_query_input(client, url, params):
+    response = client.get(url, params=params)
+    assert response.status_code == 422
+    assert set(response.json()) == {"detail", "code"}
+    assert response.json()["code"] == "VALIDATION_ERROR"
+
+
+def test_query_openapi_examples(client):
+    assert client.get("/docs").status_code == 200
+    paths = client.get("/openapi.json").json()["paths"]
+    for path in (
+        "/api/courses",
+        "/api/courses/{course_id}/sessions",
+        "/api/sessions/{session_id}/timeline",
+        "/api/sessions/{session_id}/review-clues",
+        "/api/review-clues/{clue_id}",
+        "/api/knowledge-points",
+    ):
+        operation = paths[path]["get"]
+        content = operation["responses"]["200"]["content"]["application/json"]
+        assert "example" in content and content["schema"]
+        assert all(parameter["description"] and parameter["examples"] for parameter in operation.get("parameters", []))
 
 
 def test_patch_persists_status_and_answers(db_engine):

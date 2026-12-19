@@ -10,6 +10,7 @@ from sqlmodel import Session
 from starlette.exceptions import HTTPException
 
 from .api import courses, files, knowledge_points, media_links, review_clues, sessions
+from .api.openapi import json_example
 from .database import engine, get_session, init_db
 from .models.schemas import ErrorResponse
 
@@ -63,7 +64,16 @@ def create_app(db_engine: Engine = engine) -> FastAPI:
         title="计算机基础课程复习系统",
         docs_url="/docs",
         lifespan=lifespan,
-        responses={422: {"model": ErrorResponse}, 500: {"model": ErrorResponse}},
+        responses={
+            422: {
+                "model": ErrorResponse,
+                **json_example({"detail": "请求数据校验失败（query.status）", "code": "VALIDATION_ERROR"}),
+            },
+            500: {
+                "model": ErrorResponse,
+                **json_example({"detail": "服务端处理失败", "code": "INTERNAL_ERROR"}),
+            },
+        },
     )
     if db_engine is not engine:
         def get_app_session() -> Iterator[Session]:

@@ -20,16 +20,25 @@ Vue 3 + TypeScript 前端，FastAPI + SQLite 后端。系统面向“先回忆�
 
 ## 启动
 
-### 后端（仓库根目录）
+### 后端第二阶段（仓库根目录）
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m backend.seed_sample
+.\.venv\Scripts\python.exe -c "from backend.database import init_db; init_db()"
+.\.venv\Scripts\python.exe -m data.seed
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-启动时自动建表，默认数据库为 `data/review.sqlite3`。样例导入脚本可重复运行，首次导入“数据结构 → 二叉树的遍历”课次。
+默认数据库为 `data/review.sqlite3`。导入样例和启动服务时也会自动创建缺失的表。样例包含“数据结构”课程下的“二叉树的遍历”课次、课堂材料及两条可查询的线索。重复导入只补充缺失记录，保留已有线索状态。
+
+在 <http://127.0.0.1:8000/docs> 展开六个查询接口，使用 **Try it out** 执行。路径参数示例使用 `course-data-structures`、`session-ds-tree` 和 `clue-ds-traversal`。
+
+在另一个 PowerShell 中从仓库根目录运行接口测试。测试使用临时 SQLite 数据库。
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
 
 ### 前端
 
@@ -47,6 +56,7 @@ npm run dev
 
 ```text
 backend/                    FastAPI 接口、模型、服务、解析占位、线索规则
+data/seed.py                第二阶段样例导入入口
 data/sample/                样例课程 JSON
 tests/                      后端接口测试
 docs/api.md                 API 契约
@@ -57,7 +67,7 @@ frontend/README.md          前端启动与功能说明
 
 ## 验证
 
-- 后端：`pytest -q`，12 项测试通过
+- 后端：`python -m pytest -q`
 - 前端：`npm run type-check`、`npm run build` 通过
 - 浏览器联调：课程 / 课次创建、图片笔记上传与刷新恢复、HLS 视频加载、主动回忆、证据展开、状态更新均已验证
 

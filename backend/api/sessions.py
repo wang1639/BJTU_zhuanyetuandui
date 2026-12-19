@@ -16,6 +16,7 @@ from ..models.schemas import (
 )
 from ..services.materials import material_file_url, save_material
 from ..services.timeline import build_timeline
+from .openapi import KNOWLEDGE_POINT_ID, SessionIdPath, json_example, not_found
 
 router = APIRouter(prefix="/sessions", tags=["课次"])
 DatabaseSession = Annotated[Session, Depends(get_session)]
@@ -77,6 +78,23 @@ def list_session_materials(session_id: ResourceId, db: DatabaseSession) -> list[
     return result
 
 
-@router.get("/{session_id}/timeline", responses={404: {"model": ErrorResponse}})
-def get_timeline(session_id: ResourceId, db: DatabaseSession) -> TimelineResponse:
+@router.get(
+    "/{session_id}/timeline",
+    summary="查询课次时间轴",
+    description="时间单位为秒，按开始时间升序，无时间的条目排在末尾。课件页码从 1 开始。",
+    responses={
+        200: json_example({"timeline_items": [{
+            "start_time": None,
+            "end_time": None,
+            "transcript": None,
+            "slide_id": "slide-ds-001",
+            "page": 1,
+            "note_excerpt": None,
+            "question_mark": None,
+            "knowledge_point_ids": [KNOWLEDGE_POINT_ID],
+        }]}),
+        404: not_found("课次不存在", "SESSION_NOT_FOUND"),
+    },
+)
+def get_timeline(session_id: SessionIdPath, db: DatabaseSession) -> TimelineResponse:
     return build_timeline(db, require_class_session(db, session_id))

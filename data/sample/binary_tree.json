@@ -43,6 +43,13 @@
       "start_time": 42.5,
       "end_time": 69,
       "text": "先序遍历先访问根结点，再遍历左子树和右子树。中序遍历在两棵子树之间访问根结点，后序遍历最后访问根结点。"
+    },
+    {
+      "id": "transcript-ds-002",
+      "material_id": "material-ds-transcript",
+      "start_time": 74,
+      "end_time": 96,
+      "text": "递归遍历遇到空结点直接返回。先序、中序和后序的递归结构相同，只改变访问根结点的位置。"
     }
   ],
   "slides": [
@@ -80,6 +87,12 @@
       "course_id": "course-data-structures",
       "name": "线索二叉树",
       "chapter_id": "chapter-ds-tree"
+    },
+    {
+      "id": "kp-ds-recursion",
+      "course_id": "course-data-structures",
+      "name": "遍历的递归实现",
+      "chapter_id": "chapter-ds-tree"
     }
   ],
   "clue_candidates": [
@@ -92,6 +105,11 @@
       "id": "clue-ds-threading",
       "session_id": "session-ds-tree",
       "knowledge_point_id": "kp-ds-threading"
+    },
+    {
+      "id": "clue-ds-recursion",
+      "session_id": "session-ds-tree",
+      "knowledge_point_id": "kp-ds-recursion"
     }
   ],
   "clue_evidence": [
@@ -118,6 +136,12 @@
       "clue_id": "clue-ds-traversal",
       "type": "question_mark",
       "note_id": "note-ds-002"
+    },
+    {
+      "id": "evidence-ds-005",
+      "clue_id": "clue-ds-recursion",
+      "type": "transcript",
+      "transcript_segment_id": "transcript-ds-002"
     }
   ]
 }
