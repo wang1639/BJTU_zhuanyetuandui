@@ -6,6 +6,7 @@ import type { TimelineItem } from '../types'
 const props = defineProps<{
   items: TimelineItem[]
   activeTime: number | null
+  pendingMaterialCount: number
 }>()
 
 const emit = defineEmits<{
@@ -49,8 +50,10 @@ function seek(item: TimelineItem): void {
     <p v-else class="timeline-hint">点击线索或时间码，可以定位到课堂里的对应位置。</p>
 
     <div v-if="items.length === 0" class="empty-inline">
-      <p>本节还没有可展示的时间轴记录。</p>
-      <small>导入转写、课件或笔记后，它们会出现在这里。</small>
+      <p v-if="pendingMaterialCount > 0">已有 {{ pendingMaterialCount }} 份材料等待解析。</p>
+      <p v-else>本节还没有可展示的时间轴记录。</p>
+      <small v-if="pendingMaterialCount > 0">后端完成转写、课件解析后，时间轴记录会出现在这里。</small>
+      <small v-else>导入转写、课件或笔记后，它们会出现在这里。</small>
     </div>
 
     <ol v-else class="timeline-list">

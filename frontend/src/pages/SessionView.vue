@@ -59,6 +59,10 @@ const processedClues = computed(
   () => allClues.value.filter((clue) => clue.status !== 'pending').length,
 )
 
+const pendingMaterialCount = computed(
+  () => materials.value.filter((material) => material.status === 'pending').length,
+)
+
 function evidenceCount(clue: ReviewClueListItem): number {
   return Object.values(clue.evidence_summary).reduce((sum, count) => sum + count, 0)
 }
@@ -265,6 +269,7 @@ watch([sessionId, courseIdQuery], loadPage, { immediate: true })
           :all-clues="allClues"
           :selected-id="selectedClueId"
           :filter-status="filterStatus"
+          :pending-material-count="pendingMaterialCount"
           @select="selectedClueId = $event"
           @filter="filterStatus = $event"
         />
@@ -276,7 +281,12 @@ watch([sessionId, courseIdQuery], loadPage, { immediate: true })
           @focus="handleFocus"
         />
 
-        <TimelinePanel :items="timeline" :active-time="activeTime" @seek="seek" />
+        <TimelinePanel
+          :items="timeline"
+          :active-time="activeTime"
+          :pending-material-count="pendingMaterialCount"
+          @seek="seek"
+        />
       </div>
 
       <div class="session-back">

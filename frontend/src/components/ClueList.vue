@@ -13,6 +13,7 @@ const props = defineProps<{
   allClues: ReviewClueListItem[]
   selectedId: string | null
   filterStatus: ClueStatus | 'all'
+  pendingMaterialCount: number
 }>()
 
 const emit = defineEmits<{
@@ -70,8 +71,12 @@ function clearFilter(): void {
     </div>
 
     <div v-if="allClues.length === 0" class="empty-inline">
-      <p>本节暂无可复核线索。</p>
-      <small>系统不会在没有可用证据时贸然给出复习建议。</small>
+      <p v-if="pendingMaterialCount > 0">材料尚待解析，暂未生成复习线索。</p>
+      <p v-else>本节暂无可复核线索。</p>
+      <small v-if="pendingMaterialCount > 0">
+        {{ pendingMaterialCount }} 份材料完成内容解析后，系统才会基于可用证据生成建议复核线索。
+      </small>
+      <small v-else>系统不会在没有可用证据时贸然给出复习建议。</small>
     </div>
 
     <div v-else-if="clues.length === 0" class="empty-inline">
