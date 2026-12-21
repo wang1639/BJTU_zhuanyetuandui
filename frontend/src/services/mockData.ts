@@ -173,8 +173,8 @@ export const mockClues: ReviewClue[] = [
   {
     id: 'clue-ds-recursion',
     knowledge_point: '遍历的递归实现',
-    prompt: '请回忆「遍历的递归实现」的核心要点，再对照课堂材料。',
-    reason: '模拟规则：该知识点关联了可复查的课堂材料。',
+    prompt: '请回忆「遍历的递归实现」中关于「空结点」的讲解，并补写要点。',
+    reason: '关联的课堂转写提到了「空结点」，关联笔记中未找到该关键词。',
     status: 'pending',
     confidence: null,
     student_answer: null,
@@ -191,8 +191,8 @@ export const mockClues: ReviewClue[] = [
   {
     id: 'clue-ds-traversal',
     knowledge_point: '二叉树的遍历',
-    prompt: '请用自己的话回答「二叉树的遍历」的疑问。',
-    reason: '模拟规则：该知识点关联了学生的疑问标记。',
+    prompt: '请用自己的话回答「后序遍历什么时候访问根结点？」',
+    reason: '「二叉树的遍历」关联了学生记录的疑问。',
     status: 'pending',
     confidence: null,
     student_answer: null,
