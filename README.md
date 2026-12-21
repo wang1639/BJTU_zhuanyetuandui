@@ -17,11 +17,11 @@ Vue 3 + TypeScript 前端，FastAPI + SQLite 后端。系统面向计算机类�
 - 上传进度、格式校验、失败重试、加载 / 空 / 错误状态
 - 真实 service 与 mock service 可切换
 
-课堂录音上传后会等待后端 ASR 解析；视频通过链接添加，不要求上传视频文件。当前第二阶段的真实样例数据已包含课堂转写、课件、笔记、知识点和两条带证据的复习线索；录音转写、OCR、课件解析等真实算法入口仍为占位，界面会明确显示“待解析/部分待解析”，不会伪装成已完成识别。
+课堂录音上传后会等待 ASR 解析，视频通过链接添加。第三阶段的样例使用已整理的转写、课件页、笔记和知识点，生成疑问回顾和笔记补写两条复习线索。录音转写、OCR 和课件解析入口目前仍处于待实现状态。
 
 ## 启动
 
-### 后端第二阶段（仓库根目录）
+### 后端（仓库根目录）
 
 ```powershell
 python -m venv .venv
@@ -31,14 +31,14 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-默认数据库为 `data/review.sqlite3`。导入样例和启动服务时也会自动创建缺失的表。样例包含“数据结构”课程下的“二叉树的遍历”课次、课堂材料及两条可查询的线索。重复导入只补充缺失记录，保留已有线索状态。
+默认数据库为 `data/review.sqlite3`。导入样例和启动服务时也会自动创建缺失的表。导入命令为“二叉树的遍历”课次生成两条可查询的线索。已有第二阶段数据也可以重新导入，以更新模拟线索的提示和触发原因。重复导入保留线索 ID、复盘状态、作答和补写内容。也可运行 `python -m data.seed <样例路径>` 导入采用同一 JSON 结构的其他课堂材料和知识点模板。
 
-在 <http://127.0.0.1:8000/docs> 展开六个查询接口，使用 **Try it out** 执行。路径参数示例使用 `course-data-structures`、`session-ds-tree` 和 `clue-ds-traversal`。
+在 <http://127.0.0.1:8000/docs> 查询 `session-ds-tree` 的线索列表和 `clue-ds-traversal` 的详情。使用 `PATCH /api/review-clues/{clue_id}` 的示例请求提交作答和补写，再查询详情核对已保存的状态、作答和证据。
 
 在另一个 PowerShell 中从仓库根目录运行接口测试。测试使用临时 SQLite 数据库。
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m pytest -q tests
 ```
 
 ### 前端
@@ -57,7 +57,7 @@ npm run dev
 
 ```text
 backend/                    FastAPI 接口、模型、服务、解析占位、线索规则
-data/seed.py                第二阶段样例导入入口
+data/seed.py                样例导入与线索生成入口
 data/sample/                样例课程 JSON
 tests/                      后端接口测试
 docs/api.md                 API 契约
@@ -68,7 +68,7 @@ frontend/README.md          前端启动与功能说明
 
 ## 验证
 
-- 后端：`pytest -q`，21 项测试通过
+- 后端测试覆盖规则线索、证据校验、接口查询和复盘结果持久化
 - 前端：`npm run type-check`、`npm run build` 通过
 - 浏览器联调：五阶段流程展示、课程 / 课次创建、课堂录音与图片笔记上传、HLS 视频加载、两条样例线索、主动回忆、证据展开、状态更新均已验证
 

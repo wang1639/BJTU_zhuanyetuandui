@@ -1,4 +1,4 @@
-"""在仓库根目录运行 python -m data.seed 导入第二阶段演示数据。"""
+"""在仓库根目录运行 python -m data.seed 导入课堂样例并生成复习线索。"""
 
 from backend.seed_sample import main
 

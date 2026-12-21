@@ -1,3 +1,4 @@
+import json
 from datetime import date
 
 import pytest
@@ -7,8 +8,9 @@ from sqlmodel import Session, select
 
 from backend.database import create_db_engine, init_db
 from backend.main import create_app
-from backend.models import ClassSession, ReviewAction
-from backend.seed_sample import import_sample
+from backend.models import ClassSession, Material, ReviewAction, ReviewClue, Slide
+from backend.models.schemas import MaterialStatus
+from backend.seed_sample import SAMPLE_PATH, import_sample
 from backend.services.materials import UPLOAD_DIR
 
 COURSE_ID = "course-data-structures"
@@ -133,8 +135,8 @@ def test_fetch_and_filter_clues(client, db_engine):
     assert response.status_code == 200
     assert response.json() == [{
         "id": "clue-ds-traversal",
-        "clue": "请用自己的话回答「二叉树的遍历」的疑问。",
-        "reason": "模拟规则：该知识点关联了学生的疑问标记。",
+        "clue": "请用自己的话回答「后序遍历什么时候访问根结点？」",
+        "reason": "「二叉树的遍历」关联了学生记录的疑问。",
         "status": "pending",
         "evidence_summary": {"transcript": 1, "slide": 1, "note": 1, "question_mark": 1},
     }]
@@ -158,7 +160,50 @@ def test_fetch_and_filter_clues(client, db_engine):
 
     recursive_clue = client.get("/api/review-clues/clue-ds-recursion")
     assert recursive_clue.status_code == 200
+    assert recursive_clue.json()["reason"] == "关联的课堂转写提到了「空结点」，关联笔记中未找到该关键词。"
     assert recursive_clue.json()["evidence"][0]["start_time"] == 74
+    with Session(db_engine) as db:
+        assert db.get(ReviewClue, "clue-ds-threading") is None
+
+
+def test_clues_are_unpublished_when_their_sources_become_unavailable(client, db_engine):
+    import_sample(db_engine)
+    with Session(db_engine) as db:
+        db.get(Slide, "slide-ds-001").file_url = "/files/material-ds-slide"
+        db.get(Material, "material-ds-transcript").status = MaterialStatus.pending
+        db.get(Material, "material-ds-note").status = MaterialStatus.pending
+        db.commit()
+
+    assert client.get(LIST_URL).json() == []
+    assert client.get(CLUE_URL).json()["code"] == "CLUE_NOT_FOUND"
+    assert client.patch(CLUE_URL, json={"status": "ignored"}).status_code == 404
+    with Session(db_engine) as db:
+        assert db.exec(select(ReviewAction)).all() == []
+
+
+def test_sample_import_rejects_cross_session_evidence(db_engine, tmp_path):
+    import_sample(db_engine)
+    sample = json.loads(SAMPLE_PATH.read_text(encoding="utf-8"))
+    sample["session"]["id"] = "session-other"
+    sample["materials"] = []
+    sample["transcript_segments"] = []
+    sample["slides"] = []
+    sample["notes"] = []
+    sample["clue_candidates"] = [{
+        "id": "clue-other", "session_id": "session-other", "knowledge_point_id": "kp-ds-traversal",
+    }]
+    sample["clue_evidence"] = [{
+        "id": "evidence-other", "clue_id": "clue-other", "type": "transcript",
+        "transcript_segment_id": "transcript-ds-001",
+    }]
+    sample_path = tmp_path / "cross-session.json"
+    sample_path.write_text(json.dumps(sample), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="证据与线索的课次不匹配"):
+        import_sample(db_engine, sample_path)
+    with Session(db_engine) as db:
+        assert db.get(ClassSession, "session-other") is None
+        assert db.get(ReviewClue, "clue-other") is None
 
 
 @pytest.mark.parametrize("url, params", [
@@ -189,6 +234,9 @@ def test_query_openapi_examples(client):
         content = operation["responses"]["200"]["content"]["application/json"]
         assert "example" in content and content["schema"]
         assert all(parameter["description"] and parameter["examples"] for parameter in operation.get("parameters", []))
+    patch = paths["/api/review-clues/{clue_id}"]["patch"]
+    body = patch["requestBody"]["content"]["application/json"]
+    assert body["examples"]["modified"]["value"]["status"] == "modified"
 
 
 def test_patch_persists_status_and_answers(db_engine):
@@ -204,6 +252,11 @@ def test_patch_persists_status_and_answers(db_engine):
         assert confirmed.json()["student_answer"] is None
         assert confirmed.json()["modified_text"] == "最后访问根结点"
         assert confirmed.json()["evidence"] == edited.json()["evidence"]
+        with Session(db_engine) as db:
+            old_clue = db.get(ReviewClue, "clue-ds-traversal")
+            old_clue.prompt = "请用自己的话回答「二叉树的遍历」的疑问。"
+            old_clue.trigger_reason = "模拟规则：该知识点关联了学生的疑问标记。"
+            db.commit()
 
     with TestClient(create_app(db_engine)) as restarted:
         assert import_sample(db_engine) == 0

@@ -109,7 +109,8 @@
     {
       "id": "clue-ds-recursion",
       "session_id": "session-ds-tree",
-      "knowledge_point_id": "kp-ds-recursion"
+      "knowledge_point_id": "kp-ds-recursion",
+      "review_terms": ["空结点"]
     }
   ],
   "clue_evidence": [

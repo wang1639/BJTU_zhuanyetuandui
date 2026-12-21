@@ -1,18 +1,18 @@
+from argparse import ArgumentParser
 from collections import defaultdict
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import Engine, text
 from sqlmodel import Session
 
-from .algorithms.review_clues import generate_mock_clue
 from .database import DATABASE_PATH, engine, init_db
-from .models import ClassSession, ClueEvidence, Course, KnowledgePoint, Material, Note, ReviewClue, Slide, TranscriptSegment
+from .models import ClassSession, Course, KnowledgePoint, Material, Note, Slide, TranscriptSegment
 from .models.schemas import (
-    ClassSessionCreate, ClueEvidenceCreate, CourseCreate, EvidenceType, KnowledgePointCreate,
-    MaterialCreate, MaterialStatus, NoteCreate, ResourceId, SlideCreate, TranscriptSegmentCreate,
+    ClassSessionCreate, ClueEvidenceCreate, CourseCreate, KnowledgePointCreate,
+    MaterialCreate, NoteCreate, ResourceId, SlideCreate, Text, TranscriptSegmentCreate,
 )
-from .services.review_clues import build_evidence
+from .services.review_clues import publish_rule_clue
 
 SAMPLE_PATH = DATABASE_PATH.parent / "sample" / "binary_tree.json"
 
@@ -23,6 +23,7 @@ class ClueCandidate(BaseModel):
     id: ResourceId
     session_id: ResourceId
     knowledge_point_id: ResourceId
+    review_terms: list[Text] = Field(default_factory=list)
 
 
 class SampleData(BaseModel):
@@ -39,31 +40,16 @@ class SampleData(BaseModel):
     clue_evidence: list[ClueEvidenceCreate]
 
 
-def evidence_types_by_clue(db: Session, data: SampleData) -> dict[str, set[EvidenceType]]:
-    candidates = {candidate.id: candidate for candidate in data.clue_candidates}
-    types: dict[str, set[EvidenceType]] = defaultdict(set)
-    for link in data.clue_evidence:
-        candidate = candidates.get(link.clue_id)
-        segment = db.get(TranscriptSegment, link.transcript_segment_id) if link.transcript_segment_id else None
-        slide = db.get(Slide, link.slide_id) if link.slide_id else None
-        note = db.get(Note, link.note_id) if link.note_id else None
-        source = segment or slide or note
-        material = db.get(Material, source.material_id) if source else None
-        if (
-            candidate is None
-            or material is None
-            or material.session_id != candidate.session_id
-            or material.status != MaterialStatus.completed
-            or build_evidence(link.type, material.type, segment, slide, note) is None
-        ):
-            raise ValueError(f"样例证据不可用（{link.id}）")
-        types[link.clue_id].add(link.type)
-    return types
-
-
 def import_sample(db_engine: Engine = engine, sample_path: Path = SAMPLE_PATH) -> int:
-    """导入样例并返回新增记录数。已有主键保留原记录。"""
+    """导入课堂样例、生成线索并返回新增记录数。"""
     data = SampleData.model_validate_json(sample_path.read_text(encoding="utf-8"))
+    candidate_ids = {candidate.id for candidate in data.clue_candidates}
+    links_by_clue: dict[str, list[ClueEvidenceCreate]] = defaultdict(list)
+    for link in data.clue_evidence:
+        if link.clue_id not in candidate_ids:
+            raise ValueError(f"样例证据缺少对应的线索模板（{link.id}）")
+        links_by_clue[link.clue_id].append(link)
+
     init_db(db_engine)
     inserted = 0
 
@@ -85,42 +71,26 @@ def import_sample(db_engine: Engine = engine, sample_path: Path = SAMPLE_PATH) -
                     inserted += 1
             db.flush()
 
-        evidence_types = evidence_types_by_clue(db, data)
         for candidate in data.clue_candidates:
-            lesson = db.get(ClassSession, candidate.session_id)
-            point = db.get(KnowledgePoint, candidate.knowledge_point_id)
-            if lesson is None or point is None or lesson.course_id != point.course_id:
-                raise ValueError(f"样例线索的知识点与课次不匹配（{candidate.id}）")
-
-            existing = db.get(ReviewClue, candidate.id)
-            if existing is not None:
-                if (existing.session_id, existing.knowledge_point_id) != (lesson.id, point.id):
-                    raise ValueError(f"样例线索 ID 与已有线索冲突（{candidate.id}）")
-                continue
-
-            clue = generate_mock_clue(
+            inserted += publish_rule_clue(
+                db,
                 clue_id=candidate.id,
-                session_id=lesson.id,
-                knowledge_point_id=point.id,
-                knowledge_point_name=point.name,
-                usable_evidence_types=evidence_types.get(candidate.id, ()),
+                session_id=candidate.session_id,
+                knowledge_point_id=candidate.knowledge_point_id,
+                links=links_by_clue[candidate.id],
+                review_terms=candidate.review_terms,
             )
-            db.add(ReviewClue.model_validate(clue))
-            inserted += 1
-        db.flush()
-
-        for link in data.clue_evidence:
-            if db.get(ClueEvidence, link.id) is None:
-                db.add(ClueEvidence.model_validate(link))
-                inserted += 1
         db.commit()
 
     return inserted
 
 
 def main() -> None:
+    parser = ArgumentParser(description="导入课堂样例并生成复习线索")
+    parser.add_argument("sample_path", nargs="?", type=Path, default=SAMPLE_PATH, help="课堂样例 JSON 路径")
+    args = parser.parse_args()
     try:
-        count = import_sample()
+        count = import_sample(sample_path=args.sample_path)
         print(f"样例导入完成，新增 {count} 条记录。数据库位于 {DATABASE_PATH}")
     finally:
         engine.dispose()
