@@ -14,6 +14,8 @@ const props = defineProps<{
   selectedId: string | null
   filterStatus: ClueStatus | 'all'
   pendingMaterialCount: number
+  recognitionActiveCount: number
+  recognitionFailedCount: number
 }>()
 
 const emit = defineEmits<{
@@ -71,10 +73,17 @@ function clearFilter(): void {
     </div>
 
     <div v-if="allClues.length === 0" class="empty-inline">
-      <p v-if="pendingMaterialCount > 0">材料尚待解析，暂未生成复习线索。</p>
+      <p v-if="pendingMaterialCount > 0 || recognitionActiveCount > 0">材料尚待解析，暂未生成复习线索。</p>
+      <p v-else-if="recognitionFailedCount > 0">识别尚未完成，暂未生成复习线索。</p>
       <p v-else>本节暂无可复核线索。</p>
-      <small v-if="pendingMaterialCount > 0">
-        {{ pendingMaterialCount }} 份材料完成内容解析后，系统才会基于可用证据生成建议复核线索。
+      <small v-if="recognitionFailedCount > 0 && pendingMaterialCount === 0 && recognitionActiveCount === 0">
+        可在课堂资源区重试识别或人工补录文字。
+      </small>
+      <small v-else-if="pendingMaterialCount > 0 || recognitionActiveCount > 0">
+        <template v-if="pendingMaterialCount > 0">
+          {{ pendingMaterialCount }} 份材料完成内容解析后，系统才会基于可用证据生成建议复核线索。
+        </template>
+        <template v-else>识别任务完成后，系统才会基于识别结果继续生成建议复核线索。</template>
       </small>
       <small v-else>系统不会在没有可用证据时贸然给出复习建议。</small>
     </div>

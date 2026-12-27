@@ -7,6 +7,7 @@ import type {
   MaterialUploadResponse,
   MediaLink,
   MediaLinkCreateInput,
+  OcrTask,
   ReviewAction,
   ReviewClue,
   ReviewClueFilters,
@@ -14,6 +15,7 @@ import type {
   Session,
   SessionCreateInput,
   TimelineItem,
+  VideoTranscriptTask,
 } from '../types'
 
 /**
@@ -30,6 +32,12 @@ export interface ReviewService {
   listMaterials(sessionId: string): Promise<MaterialItem[]>
   listMediaLinks(sessionId: string): Promise<MediaLink[]>
   createMediaLink(sessionId: string, input: MediaLinkCreateInput): Promise<MediaLink>
+  getOcr(materialId: string): Promise<OcrTask>
+  startOcr(materialId: string): Promise<OcrTask>
+  correctOcr(materialId: string, correctedText: string): Promise<OcrTask>
+  getTranscript(linkId: string): Promise<VideoTranscriptTask>
+  startTranscription(linkId: string): Promise<VideoTranscriptTask>
+  cancelTranscription(linkId: string): Promise<VideoTranscriptTask>
   listReviewClues(
     sessionId: string,
     filters?: ReviewClueFilters,

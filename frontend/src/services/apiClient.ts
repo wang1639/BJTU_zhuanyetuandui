@@ -8,6 +8,7 @@ import type {
   MaterialUploadResponse,
   MediaLink,
   MediaLinkCreateInput,
+  OcrTask,
   ReviewAction,
   ReviewClue,
   ReviewClueFilters,
@@ -15,6 +16,7 @@ import type {
   Session,
   SessionCreateInput,
   TimelineItem,
+  VideoTranscriptTask,
 } from '../types'
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
@@ -35,7 +37,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
-  method?: 'GET' | 'POST' | 'PATCH'
+  method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'
   body?: unknown
 }
 
@@ -202,6 +204,33 @@ export const apiClient = {
     request<MediaLink>(`/sessions/${encodeId(sessionId)}/media-links`, {
       method: 'POST',
       body: input,
+    }),
+
+  getOcr: (materialId: string) =>
+    request<OcrTask>(`/materials/${encodeId(materialId)}/ocr`),
+
+  startOcr: (materialId: string) =>
+    request<OcrTask>(`/materials/${encodeId(materialId)}/ocr`, {
+      method: 'POST',
+    }),
+
+  correctOcr: (materialId: string, correctedText: string) =>
+    request<OcrTask>(`/materials/${encodeId(materialId)}/ocr`, {
+      method: 'PATCH',
+      body: { corrected_text: correctedText },
+    }),
+
+  getTranscript: (linkId: string) =>
+    request<VideoTranscriptTask>(`/media-links/${encodeId(linkId)}/transcript`),
+
+  startTranscription: (linkId: string) =>
+    request<VideoTranscriptTask>(`/media-links/${encodeId(linkId)}/transcribe`, {
+      method: 'POST',
+    }),
+
+  cancelTranscription: (linkId: string) =>
+    request<VideoTranscriptTask>(`/media-links/${encodeId(linkId)}/transcribe`, {
+      method: 'DELETE',
     }),
 
   listReviewClues: (sessionId: string, filters: ReviewClueFilters = {}) =>

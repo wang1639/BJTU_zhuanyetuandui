@@ -1230,14 +1230,20 @@ input:focus-visible {
 }
 
 .resource-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+  display: grid;
+  gap: 8px;
   min-width: 0;
   padding: 10px;
   background: var(--surface-soft);
   border: 1px solid var(--line);
   border-radius: 12px;
+}
+
+.resource-card-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .resource-image {
@@ -2954,5 +2960,298 @@ input:focus-visible {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Recognition tasks (OCR / video transcript) ---------- */
+
+.resource-action-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.recognition-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+  padding-top: 8px;
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+}
+
+.media-recognition-bar {
+  margin-top: 9px;
+}
+
+.recognition-spacer {
+  flex: 1 1 auto;
+}
+
+.task-badge {
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.task-pending,
+.task-processing {
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.task-completed {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.task-failed {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.task-progress-text,
+.confidence-text,
+.task-hint {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.quality-flag {
+  padding: 2px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.5;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.quality-flag.review,
+.timeline-flag {
+  color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.quality-flag.corrected,
+.timeline-flag.corrected {
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.recognition-error {
+  color: var(--danger);
+  font-size: 10.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.task-progress-track {
+  height: 4px;
+  margin-top: 7px;
+  overflow: hidden;
+  background: #e8ede8;
+  border-radius: 999px;
+}
+
+.task-progress-track span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width 0.25s ease;
+}
+
+.recognition-dialog {
+  width: min(660px, 100%);
+  max-height: min(92vh, 820px);
+}
+
+.transcript-dialog {
+  width: min(680px, 100%);
+}
+
+.recognition-source-name {
+  margin-bottom: 8px;
+  color: var(--muted-strong);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+
+.recognition-dialog-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 10px;
+}
+
+.ocr-dialog-image {
+  margin: 12px 0;
+  overflow: hidden;
+  text-align: center;
+  background: #eef3ee;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.ocr-dialog-image img {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.ocr-text-block {
+  margin: 12px 0;
+  padding: 11px 13px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.ocr-text-block p {
+  margin-top: 5px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ocr-edit-field {
+  margin-top: 14px;
+}
+
+.resource-textarea {
+  width: 100%;
+  min-height: 112px;
+  font: inherit;
+  line-height: 1.65;
+  resize: vertical;
+}
+
+.ocr-restore-button {
+  justify-self: start;
+  margin-top: 2px;
+}
+
+.recognition-retry-button {
+  margin-right: auto;
+}
+
+.transcript-segment-list {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0;
+}
+
+.transcript-segment {
+  padding: 11px 13px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+.transcript-segment-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 5px;
+}
+
+.transcript-time {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.transcript-segment p {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.transcript-source {
+  margin-top: 12px;
+}
+
+.timeline-kind-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.timeline-flag {
+  padding: 2px 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.5;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.timeline-thumb {
+  display: block;
+  width: 58px;
+  height: 44px;
+  object-fit: cover;
+  background: #e8eeea;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.timeline-confidence {
+  color: var(--muted);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.evidence-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 9px;
+}
+
+.evidence-meta .text-button {
+  margin-left: auto;
+}
+
+.evidence-image {
+  display: block;
+  max-width: 100%;
+  max-height: 220px;
+  margin-top: 10px;
+  object-fit: contain;
+  background: #f2f5f1;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+@media (max-width: 760px) {
+  .recognition-retry-button {
+    margin-right: 0;
+  }
+
+  .recognition-dialog {
+    max-height: 94vh;
+  }
+
+  .evidence-meta .text-button {
+    margin-left: 0;
   }
 }

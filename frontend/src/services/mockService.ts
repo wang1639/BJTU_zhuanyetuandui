@@ -6,12 +6,16 @@ import type {
   MaterialType,
   MediaLink,
   MediaLinkCreateInput,
+  OcrTask,
   ReviewAction,
   ReviewClue,
   ReviewClueFilters,
   ReviewClueListItem,
   Session,
   SessionCreateInput,
+  TimelineItem,
+  VideoTranscriptSegment,
+  VideoTranscriptTask,
 } from '../types'
 import { ApiError } from './apiClient'
 import {
@@ -30,6 +34,20 @@ const COURSES_KEY = 'classroom-review-mock-courses-v1'
 const SESSIONS_KEY = 'classroom-review-mock-sessions-v1'
 const MEDIA_LINKS_KEY = 'classroom-review-mock-media-links-v1'
 const mockUploadedMaterials: Record<string, MaterialItem[]> = {}
+interface MockOcrState {
+  task: OcrTask
+  polls: number
+  sessionId: string
+  filename: string
+  caption: string | null
+}
+interface MockVideoState {
+  task: VideoTranscriptTask
+  polls: number
+  linkTitle: string
+}
+const mockOcrStates: Record<string, MockOcrState> = {}
+const mockVideoStates: Record<string, MockVideoState> = {}
 const CLUE_KNOWLEDGE_POINT_IDS: Record<string, string> = {
   'clue-ds-traversal': 'kp-ds-traversal',
   'clue-ds-recursion': 'kp-ds-recursion',
@@ -83,6 +101,192 @@ function normalizeText(value: string | null | undefined): string | null {
 
 function mockId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+}
+
+function nowSeconds(): number {
+  return Math.floor(Date.now() / 1000)
+}
+
+function findUploadedMaterial(materialId: string): { material: MaterialItem; sessionId: string } | null {
+  for (const [sessionId, materials] of Object.entries(mockUploadedMaterials)) {
+    const material = materials.find((item) => item.material_id === materialId)
+    if (material) return { material, sessionId }
+  }
+  return null
+}
+
+function findMediaLink(linkId: string): MediaLink | null {
+  for (const links of Object.values(readMediaLinksFromStorage())) {
+    const link = links.find((item) => item.id === linkId)
+    if (link) return link
+  }
+  return null
+}
+
+function createMockOcrTask(material: MaterialItem): OcrTask {
+  return {
+    task_id: mockId('ocr'),
+    material_id: material.material_id,
+    status: 'pending',
+    progress: 0,
+    retry_count: 0,
+    updated_at: nowSeconds(),
+    error: null,
+    needs_review: false,
+    confidence: null,
+    image_url: material.file_url,
+    recognized_text: null,
+    corrected_text: null,
+  }
+}
+
+function createMockVideoTask(link: MediaLink): VideoTranscriptTask {
+  return {
+    task_id: mockId('transcript'),
+    link_id: link.id,
+    video_url: link.url,
+    status: 'pending',
+    progress: 0,
+    retry_count: 0,
+    updated_at: nowSeconds(),
+    error: null,
+    needs_review: false,
+    confidence: null,
+    segments: [],
+  }
+}
+
+function advanceMockOcr(entry: MockOcrState): void {
+  const task = entry.task
+  if (task.status !== 'pending' && task.status !== 'processing') return
+  entry.polls += 1
+  if (task.status === 'pending') {
+    task.status = 'processing'
+    task.progress = 34
+    task.updated_at = nowSeconds()
+    return
+  }
+  if (entry.polls < 4) {
+    task.progress = Math.min(78, task.progress + 25)
+    task.updated_at = nowSeconds()
+    return
+  }
+  if (entry.filename.toLowerCase().includes('fail')) {
+    task.status = 'failed'
+    task.progress = 0
+    task.error = {
+      code: 'ENGINE_UNAVAILABLE',
+      detail: '识别引擎暂不可用，可重试或人工补录笔记文字。',
+    }
+    task.needs_review = true
+  } else {
+    task.status = 'completed'
+    task.progress = 100
+    task.recognized_text = entry.caption?.trim() || '课堂笔记：先序遍历先访问根结点，再遍历左子树和右子树。'
+    task.confidence = 0.58
+    task.needs_review = true
+  }
+  task.updated_at = nowSeconds()
+}
+
+function mockTranscriptSegments(link: MediaLink): VideoTranscriptSegment[] {
+  const title = link.title.trim() || '课堂回放'
+  const materialId = `material-video-${link.id}`
+  return [
+    {
+      id: mockId('video-segment'),
+      material_id: materialId,
+      start_time: 42.5,
+      end_time: 69,
+      text: `${title}：先序遍历先访问根结点，再遍历左子树和右子树。`,
+      confidence: 0.58,
+      needs_review: true,
+    },
+    {
+      id: mockId('video-segment'),
+      material_id: materialId,
+      start_time: 74,
+      end_time: 96,
+      text: `${title}：中序遍历在左子树和右子树之间访问根结点，后序遍历最后访问根结点。`,
+      confidence: 0.91,
+      needs_review: false,
+    },
+  ]
+}
+
+function advanceMockVideo(entry: MockVideoState): void {
+  const task = entry.task
+  if (task.status !== 'pending' && task.status !== 'processing') return
+  entry.polls += 1
+  if (task.status === 'pending') {
+    task.status = 'processing'
+    task.progress = 28
+    task.updated_at = nowSeconds()
+    return
+  }
+  if (entry.polls < 4) {
+    task.progress = Math.min(82, task.progress + 28)
+    task.updated_at = nowSeconds()
+    return
+  }
+  if (entry.linkTitle.toLowerCase().includes('fail')) {
+    task.status = 'failed'
+    task.progress = 0
+    task.error = { code: 'TASK_TIMEOUT', detail: '读取视频地址超时，请重试。' }
+    task.needs_review = true
+  } else {
+    task.status = 'completed'
+    task.progress = 100
+    task.segments = mockTranscriptSegments({ id: task.link_id, session_id: '', kind: 'video', title: entry.linkTitle, url: task.video_url })
+    task.confidence = 0.74
+    task.needs_review = true
+  }
+  task.updated_at = nowSeconds()
+}
+
+function mockRecognitionTimeline(sessionId: string): TimelineItem[] {
+  const items: TimelineItem[] = []
+  for (const entry of Object.values(mockOcrStates)) {
+    if (entry.sessionId !== sessionId) continue
+    const text = entry.task.corrected_text || entry.task.recognized_text
+    if (!text) continue
+    items.push({
+      start_time: null,
+      end_time: null,
+      transcript: null,
+      slide_id: null,
+      page: null,
+      note_excerpt: text,
+      question_mark: null,
+      knowledge_point_ids: [],
+      material_id: entry.task.material_id,
+      image_url: entry.task.image_url,
+      confidence: entry.task.confidence,
+      needs_review: entry.task.status === 'completed' && !entry.task.corrected_text && entry.task.needs_review,
+      corrected: Boolean(entry.task.corrected_text),
+    })
+  }
+  for (const entry of Object.values(mockVideoStates)) {
+    if (entry.task.status !== 'completed') continue
+    const link = findMediaLink(entry.task.link_id)
+    for (const segment of entry.task.segments) {
+      items.push({
+        start_time: segment.start_time,
+        end_time: segment.end_time,
+        transcript: segment.text,
+        slide_id: null,
+        page: null,
+        note_excerpt: null,
+        question_mark: null,
+        knowledge_point_ids: [],
+        media_link_id: entry.task.link_id,
+        video_url: link?.url ?? entry.task.video_url,
+        confidence: segment.confidence,
+        needs_review: segment.needs_review,
+      })
+    }
+  }
+  return items
 }
 
 function readCoursesFromStorage(): Course[] {
@@ -189,7 +393,16 @@ const mockService: ReviewService = {
   async listTimeline(sessionId) {
     await wait(260)
     if (!sessionExists(sessionId)) throw new ApiError('课次不存在', 'SESSION_NOT_FOUND', 404)
-    return structuredClone(mockTimelineBySession[sessionId] ?? [])
+    const items = [
+      ...(mockTimelineBySession[sessionId] ?? []),
+      ...mockRecognitionTimeline(sessionId),
+    ]
+    items.sort((left, right) => {
+      const leftTime = left.start_time ?? Number.POSITIVE_INFINITY
+      const rightTime = right.start_time ?? Number.POSITIVE_INFINITY
+      return leftTime - rightTime
+    })
+    return structuredClone(items)
   },
 
   async listMaterials(sessionId) {
@@ -224,6 +437,106 @@ const mockService: ReviewService = {
     all[sessionId] = [...(all[sessionId] ?? []), link]
     window.localStorage.setItem(MEDIA_LINKS_KEY, JSON.stringify(all))
     return structuredClone(link)
+  },
+
+  async getOcr(materialId: string) {
+    await wait(180)
+    const entry = mockOcrStates[materialId]
+    if (!entry) throw new ApiError('图片尚未创建 OCR 任务', 'OCR_NOT_STARTED', 404)
+    advanceMockOcr(entry)
+    return structuredClone(entry.task)
+  },
+
+  async startOcr(materialId: string) {
+    await wait(220)
+    let entry = mockOcrStates[materialId]
+    if (!entry) {
+      const found = findUploadedMaterial(materialId)
+      if (!found) throw new ApiError('图片材料不存在', 'MATERIAL_NOT_FOUND', 404)
+      entry = {
+        task: createMockOcrTask(found.material),
+        polls: 0,
+        sessionId: found.sessionId,
+        filename: found.material.filename,
+        caption: found.material.caption,
+      }
+      mockOcrStates[materialId] = entry
+      return structuredClone(entry.task)
+    }
+    if (entry.task.status === 'failed' || entry.task.status === 'completed') {
+      entry.task.status = 'pending'
+      entry.task.progress = 0
+      entry.task.retry_count += 1
+      entry.task.error = null
+      entry.task.needs_review = false
+      entry.task.updated_at = nowSeconds()
+      entry.polls = 0
+    }
+    return structuredClone(entry.task)
+  },
+
+  async correctOcr(materialId: string, correctedText: string) {
+    await wait(240)
+    const entry = mockOcrStates[materialId]
+    if (!entry) throw new ApiError('图片尚未创建 OCR 任务', 'OCR_NOT_STARTED', 404)
+    const text = correctedText.trim()
+    if (!text) throw new ApiError('校正文字不能为空', 'VALIDATION_ERROR', 422)
+    entry.task.corrected_text = text
+    entry.task.needs_review = false
+    entry.task.updated_at = nowSeconds()
+    return structuredClone(entry.task)
+  },
+
+  async getTranscript(linkId: string) {
+    await wait(180)
+    const entry = mockVideoStates[linkId]
+    if (!entry) throw new ApiError('视频尚未创建转写任务', 'TRANSCRIPT_NOT_STARTED', 404)
+    advanceMockVideo(entry)
+    return structuredClone(entry.task)
+  },
+
+  async startTranscription(linkId: string) {
+    await wait(220)
+    let entry = mockVideoStates[linkId]
+    if (!entry) {
+      const link = findMediaLink(linkId)
+      if (!link) throw new ApiError('视频链接不存在', 'MEDIA_LINK_NOT_FOUND', 404)
+      entry = {
+        task: createMockVideoTask(link),
+        polls: 0,
+        linkTitle: link.title,
+      }
+      mockVideoStates[linkId] = entry
+      return structuredClone(entry.task)
+    }
+    if (entry.task.status === 'failed') {
+      entry.task.status = 'pending'
+      entry.task.progress = 0
+      entry.task.retry_count += 1
+      entry.task.error = null
+      entry.task.needs_review = false
+      entry.task.confidence = null
+      entry.task.segments = []
+      entry.task.updated_at = nowSeconds()
+      entry.polls = 0
+    }
+    return structuredClone(entry.task)
+  },
+
+  async cancelTranscription(linkId: string) {
+    await wait(200)
+    const entry = mockVideoStates[linkId]
+    if (!entry) throw new ApiError('视频尚未创建转写任务', 'TRANSCRIPT_NOT_STARTED', 404)
+    if (entry.task.status === 'completed') {
+      throw new ApiError('视频转写已完成，无法取消。', 'TASK_ALREADY_COMPLETED', 409)
+    }
+    if (entry.task.status === 'pending' || entry.task.status === 'processing') {
+      entry.task.status = 'failed'
+      entry.task.error = { code: 'TASK_CANCELLED', detail: '视频转写已取消，可重新发起。' }
+      entry.task.needs_review = true
+      entry.task.updated_at = nowSeconds()
+    }
+    return structuredClone(entry.task)
   },
 
   async listReviewClues(sessionId, filters: ReviewClueFilters = {}) {
@@ -311,6 +624,15 @@ const mockService: ReviewService = {
       caption: isImageNote && caption?.trim() ? caption.trim() : null,
     }
     mockUploadedMaterials[sessionId] = [...(mockUploadedMaterials[sessionId] ?? []), item]
+    if (isImageNote) {
+      mockOcrStates[material.material_id] = {
+        task: createMockOcrTask(item),
+        polls: 0,
+        sessionId,
+        filename: file.name,
+        caption: item.caption,
+      }
+    }
     return material
   },
 }

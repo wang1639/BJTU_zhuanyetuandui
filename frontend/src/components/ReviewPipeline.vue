@@ -27,6 +27,11 @@ const props = defineProps<{
   clues: ReviewClueListItem[]
   knowledgePoints: KnowledgePoint[]
   processedCount: number
+  recognitionActiveCount: number
+  recognitionFailedCount: number
+  recognitionReviewCount: number
+  recognitionCompletedCount: number
+  unstartedVideoCount: number
 }>()
 
 const evidenceOrder: EvidenceType[] = ['transcript', 'slide', 'note', 'question_mark']
@@ -57,26 +62,57 @@ const steps = computed<PipelineStep[]>(() => {
   if (props.materials.length > 0) materialParts.push(`材料 ${props.materials.length} 份`)
   if (props.mediaLinks.length > 0) materialParts.push(`视频 ${props.mediaLinks.length} 个`)
 
+  const baseParseDetail = `转写 ${transcriptCount.value} 段 · 课件 ${slideCount.value} 页 · 笔记 ${noteCount.value} 条`
+  const recognitionIssueParts: string[] = []
+  if (props.recognitionFailedCount > 0) recognitionIssueParts.push(`${props.recognitionFailedCount} 项识别失败`)
+  if (props.recognitionReviewCount > 0) recognitionIssueParts.push(`${props.recognitionReviewCount} 项结果需人工核对`)
+  const recognitionIssues = recognitionIssueParts.join(' · ')
   let parseState: StepState = 'pending'
   let parseLabel = '待开始'
   let parseDetail = '导入课堂录音、课件和笔记后开始'
-  if (contentParsed.value && pendingMaterials.value > 0) {
+  if (props.recognitionActiveCount > 0) {
+    parseState = 'active'
+    parseLabel = '识别中'
+    const parts: string[] = []
+    if (contentParsed.value) parts.push(baseParseDetail)
+    parts.push(`${props.recognitionActiveCount} 项识别任务进行中`)
+    if (pendingMaterials.value > 0) parts.push(`另有 ${pendingMaterials.value} 份材料待解析`)
+    if (recognitionIssues) parts.push(recognitionIssues)
+    parseDetail = parts.join(' · ')
+  } else if (pendingMaterials.value > 0 && contentParsed.value) {
     parseState = 'active'
     parseLabel = '部分待解析'
-    parseDetail = `转写 ${transcriptCount.value} 段 · 课件 ${slideCount.value} 页 · 笔记 ${noteCount.value} 条 · 待解析 ${pendingMaterials.value} 份`
-  } else if (contentParsed.value) {
-    parseState = 'done'
-    parseLabel = '已解析'
-    parseDetail = `转写 ${transcriptCount.value} 段 · 课件 ${slideCount.value} 页 · 笔记 ${noteCount.value} 条`
+    parseDetail = `${baseParseDetail} · 待解析 ${pendingMaterials.value} 份${recognitionIssues ? ` · ${recognitionIssues}` : ''}`
   } else if (pendingMaterials.value > 0) {
     parseState = 'active'
     parseLabel = '待解析'
-    parseDetail = `${pendingMaterials.value} 份材料等待后端解析`
+    parseDetail = `${pendingMaterials.value} 份材料等待后端解析${recognitionIssues ? ` · ${recognitionIssues}` : ''}`
+  } else if (props.recognitionFailedCount > 0) {
+    parseState = 'active'
+    parseLabel = '识别失败'
+    parseDetail = contentParsed.value
+      ? `${baseParseDetail} · ${props.recognitionFailedCount} 项识别失败`
+      : `${props.recognitionFailedCount} 项识别失败，可在课堂资源重试或人工补录`
+  } else if (props.recognitionReviewCount > 0) {
+    parseState = 'active'
+    parseLabel = '待人工核对'
+    parseDetail = contentParsed.value
+      ? `${baseParseDetail} · ${props.recognitionReviewCount} 项结果需人工核对`
+      : `${props.recognitionReviewCount} 项识别结果需人工核对`
+  } else if (contentParsed.value || props.recognitionCompletedCount > 0) {
+    parseState = 'done'
+    parseLabel = '已解析'
+    parseDetail = contentParsed.value ? baseParseDetail : '识别任务已完成，未发现可展示文本'
+  } else if (props.unstartedVideoCount > 0) {
+    parseState = 'pending'
+    parseLabel = '待开始'
+    parseDetail = `${props.unstartedVideoCount} 个视频尚未发起转写`
   }
 
+  const parsingStarted = parseState !== 'pending'
   const alignedLabel = alignmentReady.value
     ? '已对齐'
-    : materialCount > 0 && (contentParsed.value || pendingMaterials.value > 0)
+    : materialCount > 0 && parsingStarted
       ? '待对齐'
       : '待开始'
   const alignedState: StepState = alignmentReady.value
@@ -95,7 +131,7 @@ const steps = computed<PipelineStep[]>(() => {
 
   const clueState: StepState = props.clues.length > 0
     ? 'done'
-    : contentParsed.value || pendingMaterials.value > 0
+    : parsingStarted
       ? 'active'
       : 'pending'
 

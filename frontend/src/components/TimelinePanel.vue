@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { formatClock, formatTimeRange } from '../utils/format'
+import { confidenceLabel } from '../utils/recognition'
 import type { TimelineItem } from '../types'
 
 const props = defineProps<{
   items: TimelineItem[]
   activeTime: number | null
   pendingMaterialCount: number
+  recognitionActiveCount: number
+  recognitionFailedCount: number
+  unstartedVideoCount: number
 }>()
 
 const emit = defineEmits<{
@@ -51,8 +55,14 @@ function seek(item: TimelineItem): void {
 
     <div v-if="items.length === 0" class="empty-inline">
       <p v-if="pendingMaterialCount > 0">已有 {{ pendingMaterialCount }} 份材料等待解析。</p>
+      <p v-else-if="recognitionActiveCount > 0">已有 {{ recognitionActiveCount }} 项识别任务进行中。</p>
+      <p v-else-if="recognitionFailedCount > 0">有 {{ recognitionFailedCount }} 项识别任务失败。</p>
+      <p v-else-if="unstartedVideoCount > 0">{{ unstartedVideoCount }} 个视频尚未发起转写。</p>
       <p v-else>本节还没有可展示的时间轴记录。</p>
       <small v-if="pendingMaterialCount > 0">后端完成转写、课件解析后，时间轴记录会出现在这里。</small>
+      <small v-else-if="recognitionActiveCount > 0">OCR / 视频转写完成后，识别结果会出现在这里。</small>
+      <small v-else-if="recognitionFailedCount > 0">可在课堂资源区重试识别，或人工补录笔记文字。</small>
+      <small v-else-if="unstartedVideoCount > 0">可在课堂资源区点击「识别视频」开始转写。</small>
       <small v-else>导入转写、课件或笔记后，它们会出现在这里。</small>
     </div>
 
@@ -77,10 +87,26 @@ function seek(item: TimelineItem): void {
             :aria-current="isActive(item) ? 'time' : undefined"
             @click="seek(item)"
           >
-            <span v-if="item.transcript" class="timeline-kind kind-transcript">课堂转写</span>
-            <span v-else-if="item.slide_id" class="timeline-kind kind-slide">课件第 {{ item.page }} 页</span>
-            <span v-else-if="item.note_excerpt" class="timeline-kind kind-note">个人笔记</span>
-            <span v-else-if="item.question_mark" class="timeline-kind kind-question">疑问标记</span>
+            <span class="timeline-kind-row">
+              <span v-if="item.transcript" class="timeline-kind kind-transcript">
+                {{ item.media_link_id ? '视频转写' : '课堂转写' }}
+              </span>
+              <span v-else-if="item.slide_id" class="timeline-kind kind-slide">课件第 {{ item.page }} 页</span>
+              <span v-else-if="item.note_excerpt" class="timeline-kind kind-note">
+                {{ item.image_url ? '图片笔记 OCR' : '个人笔记' }}
+              </span>
+              <span v-else-if="item.question_mark" class="timeline-kind kind-question">疑问标记</span>
+              <span v-if="item.needs_review" class="timeline-flag">需人工核对</span>
+              <span v-if="item.corrected" class="timeline-flag corrected">已人工校正</span>
+            </span>
+
+            <img
+              v-if="item.image_url"
+              class="timeline-thumb"
+              :src="item.image_url"
+              alt="图片笔记缩略图"
+              loading="lazy"
+            />
 
             <span v-if="item.transcript" class="timeline-text">{{ item.transcript }}</span>
             <span v-if="item.note_excerpt" class="timeline-text">{{ item.note_excerpt }}</span>
@@ -90,6 +116,9 @@ function seek(item: TimelineItem): void {
               {{ formatTimeRange(item.start_time, item.end_time) }}
             </small>
             <small v-else class="timeline-range">未标注时间码</small>
+            <small v-if="confidenceLabel(item.confidence)" class="timeline-confidence">
+              {{ confidenceLabel(item.confidence) }}
+            </small>
             <span v-if="!hasContent(item)" class="timeline-text muted">这条记录没有文字摘要。</span>
           </button>
         </div>

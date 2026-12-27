@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { formatClock, formatTimeRange } from '../utils/format'
+import { confidenceLabel } from '../utils/recognition'
 import type { Evidence, SlideEvidence } from '../types'
 
 defineProps<{
@@ -65,6 +66,24 @@ function focusTime(value: number | null): void {
   if (value !== null) emit('focus', value)
 }
 
+function hasRecognitionMeta(evidence: Evidence): boolean {
+  if (evidence.type === 'transcript') {
+    return Boolean(evidence.needs_review || evidence.video_url || confidenceLabel(evidence.confidence))
+  }
+  if (evidence.type === 'note') {
+    return Boolean(evidence.needs_review || evidence.corrected || confidenceLabel(evidence.confidence))
+  }
+  return false
+}
+
+function evidenceNeedsReview(evidence: Evidence): boolean {
+  return (evidence.type === 'transcript' || evidence.type === 'note') && Boolean(evidence.needs_review)
+}
+
+function evidenceConfidence(evidence: Evidence): number | null | undefined {
+  return evidence.type === 'transcript' || evidence.type === 'note' ? evidence.confidence : undefined
+}
+
 function evidenceTime(evidence: Evidence): string {
   if (evidence.type === 'transcript') {
     return formatTimeRange(evidence.start_time, evidence.end_time)
@@ -106,9 +125,9 @@ function evidenceTime(evidence: Evidence): string {
             <template v-else>?</template>
           </span>
           <div>
-            <strong v-if="item.type === 'transcript'">课堂转写</strong>
+            <strong v-if="item.type === 'transcript'">{{ item.video_url ? '视频转写' : '课堂转写' }}</strong>
             <strong v-else-if="item.type === 'slide'">课堂课件</strong>
-            <strong v-else-if="item.type === 'note'">个人笔记</strong>
+            <strong v-else-if="item.type === 'note'">{{ item.image_url ? '图片笔记 OCR' : '个人笔记' }}</strong>
             <strong v-else>疑问标记</strong>
             <small>{{ evidenceTime(item) }}</small>
           </div>
@@ -122,11 +141,35 @@ function evidenceTime(evidence: Evidence): string {
           </button>
         </header>
 
+        <div v-if="hasRecognitionMeta(item)" class="evidence-meta">
+          <span v-if="evidenceNeedsReview(item)" class="quality-flag review">需人工核对</span>
+          <span v-if="item.type === 'note' && item.corrected" class="quality-flag corrected">已人工校正</span>
+          <span v-if="confidenceLabel(evidenceConfidence(item))" class="confidence-text">
+            {{ confidenceLabel(evidenceConfidence(item)) }}
+          </span>
+          <a
+            v-if="item.type === 'transcript' && item.video_url"
+            class="text-button"
+            :href="item.video_url"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            视频来源
+          </a>
+        </div>
+
         <template v-if="item.type === 'transcript'">
           <blockquote class="evidence-quote">{{ item.text }}</blockquote>
         </template>
 
         <template v-else-if="item.type === 'note'">
+          <img
+            v-if="item.image_url"
+            class="evidence-image"
+            :src="item.image_url"
+            alt="图片笔记原文"
+            loading="lazy"
+          />
           <p class="evidence-text">{{ item.text }}</p>
         </template>
 

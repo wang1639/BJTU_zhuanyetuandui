@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import ClueDetail from '../components/ClueDetail.vue'
 import ClueList from '../components/ClueList.vue'
@@ -15,12 +15,15 @@ import type {
   KnowledgePoint,
   MaterialItem,
   MediaLink,
+  OcrTask,
   ReviewClue,
   ReviewClueListItem,
   Session,
   TimelineItem,
+  VideoTranscriptTask,
 } from '../types'
 import { errorMessage } from '../utils/errors'
+import { isTranscribableVideoUrl } from '../utils/recognition'
 import { saveRecentReview } from '../utils/recentReview'
 
 const route = useRoute()
@@ -36,6 +39,8 @@ const session = ref<Session | null>(null)
 const timeline = ref<TimelineItem[]>([])
 const materials = ref<MaterialItem[]>([])
 const mediaLinks = ref<MediaLink[]>([])
+const ocrTasks = ref<Record<string, OcrTask>>({})
+const videoTasks = ref<Record<string, VideoTranscriptTask>>({})
 const knowledgePoints = ref<KnowledgePoint[]>([])
 const allClues = ref<ReviewClueListItem[]>([])
 const filterStatus = ref<ClueStatus | 'all'>('all')
@@ -44,8 +49,11 @@ const activeTime = ref<number | null>(null)
 const pageLoading = ref(true)
 const pageError = ref('')
 const uploadOpen = ref(false)
+const recognitionActionError = ref('')
 const detailKey = ref(0)
 let loadSequence = 0
+let recognitionTimer: number | null = null
+let recognitionPolling = false
 
 const filteredClues = computed(() =>
   filterStatus.value === 'all'
@@ -61,6 +69,44 @@ const pendingMaterialCount = computed(
   () => materials.value.filter((material) => material.status === 'pending').length,
 )
 
+const recognitionTaskList = computed(() => [
+  ...Object.values(ocrTasks.value),
+  ...Object.values(videoTasks.value),
+])
+const recognitionActiveCount = computed(
+  () =>
+    recognitionTaskList.value.filter(
+      (task) => task.status === 'pending' || task.status === 'processing',
+    ).length,
+)
+function hasManualOcrText(task: OcrTask | VideoTranscriptTask): boolean {
+  return 'corrected_text' in task && Boolean(task.corrected_text)
+}
+const recognitionFailedCount = computed(
+  () =>
+    recognitionTaskList.value.filter(
+      (task) => task.status === 'failed' && !hasManualOcrText(task),
+    ).length,
+)
+const recognitionReviewCount = computed(
+  () =>
+    recognitionTaskList.value.filter(
+      (task) => task.status === 'completed' && task.needs_review,
+    ).length,
+)
+const recognitionCompletedCount = computed(
+  () =>
+    recognitionTaskList.value.filter(
+      (task) => task.status === 'completed' || (task.status === 'failed' && hasManualOcrText(task)),
+    ).length,
+)
+const unstartedVideoCount = computed(
+  () =>
+    mediaLinks.value.filter(
+      (link) => isTranscribableVideoUrl(link.url) && !(link.id in videoTasks.value),
+    ).length,
+)
+
 function evidenceCount(clue: ReviewClueListItem): number {
   return Object.values(clue.evidence_summary).reduce((sum, count) => sum + count, 0)
 }
@@ -69,6 +115,181 @@ function pickDefaultClue(): string | null {
   const pending = allClues.value.filter((clue) => clue.status === 'pending')
   const candidates = pending.length > 0 ? pending : allClues.value
   return [...candidates].sort((a, b) => evidenceCount(b) - evidenceCount(a))[0]?.id ?? null
+}
+
+function isImageNoteMaterial(material: MaterialItem): boolean {
+  return material.type === 'note' && /\.(jpe?g|png|webp)$/i.test(material.filename)
+}
+
+function setOcrTask(task: OcrTask): void {
+  ocrTasks.value = { ...ocrTasks.value, [task.material_id]: task }
+}
+
+function setVideoTask(task: VideoTranscriptTask): void {
+  videoTasks.value = { ...videoTasks.value, [task.link_id]: task }
+}
+
+async function loadRecognitionTasks(
+  materialList: MaterialItem[],
+  links: MediaLink[],
+): Promise<{
+  ocr: Record<string, OcrTask>
+  video: Record<string, VideoTranscriptTask>
+}> {
+  const ocr: Record<string, OcrTask> = {}
+  const video: Record<string, VideoTranscriptTask> = {}
+  await Promise.all([
+    ...materialList
+      .filter(isImageNoteMaterial)
+      .map(async (material) => {
+        try {
+          ocr[material.material_id] = await reviewService.getOcr(material.material_id)
+        } catch {
+          // 旧图片可能尚未创建 OCR 任务，资源区会提供“开始识别”入口。
+        }
+      }),
+    ...links
+      .filter((link) => isTranscribableVideoUrl(link.url))
+      .map(async (link) => {
+        try {
+          video[link.id] = await reviewService.getTranscript(link.id)
+        } catch {
+          // 未发起转写的视频没有任务；这是正常状态。
+        }
+      }),
+  ])
+  return { ocr, video }
+}
+
+function stopRecognitionPolling(): void {
+  if (recognitionTimer !== null) {
+    window.clearInterval(recognitionTimer)
+    recognitionTimer = null
+  }
+}
+
+function ensureRecognitionPolling(): void {
+  if (recognitionActiveCount.value === 0) {
+    stopRecognitionPolling()
+    return
+  }
+  if (recognitionTimer === null) {
+    recognitionTimer = window.setInterval(() => {
+      void pollRecognitionTasks()
+    }, 1500)
+  }
+}
+
+async function refreshRecognitionContent(): Promise<void> {
+  try {
+    const [loadedTimeline, loadedClues] = await Promise.all([
+      reviewService.listTimeline(sessionId.value),
+      reviewService.listReviewClues(sessionId.value),
+    ])
+    timeline.value = loadedTimeline
+    allClues.value = loadedClues
+    if (!selectedClueId.value || !loadedClues.some((clue) => clue.id === selectedClueId.value)) {
+      selectedClueId.value = pickDefaultClue()
+    }
+  } catch {
+    // 识别结果已保存；时间轴刷新失败时保留当前展示，下一次操作后可重试。
+  }
+}
+
+async function pollRecognitionTasks(): Promise<void> {
+  if (recognitionPolling) return
+  const currentSession = sessionId.value
+  const activeOcr = Object.values(ocrTasks.value).filter(
+    (task) => task.status === 'pending' || task.status === 'processing',
+  )
+  const activeVideo = Object.values(videoTasks.value).filter(
+    (task) => task.status === 'pending' || task.status === 'processing',
+  )
+  if (activeOcr.length === 0 && activeVideo.length === 0) {
+    stopRecognitionPolling()
+    return
+  }
+
+  recognitionPolling = true
+  let contentChanged = false
+  try {
+    await Promise.all([
+      ...activeOcr.map(async (task) => {
+        try {
+          const previousStatus = task.status
+          const updated = await reviewService.getOcr(task.material_id)
+          if (sessionId.value !== currentSession) return
+          setOcrTask(updated)
+          if (previousStatus !== 'completed' && updated.status === 'completed') contentChanged = true
+        } catch {
+          // 单次轮询失败不打断任务，下一轮继续查询。
+        }
+      }),
+      ...activeVideo.map(async (task) => {
+        try {
+          const previousStatus = task.status
+          const updated = await reviewService.getTranscript(task.link_id)
+          if (sessionId.value !== currentSession) return
+          setVideoTask(updated)
+          if (previousStatus !== 'completed' && updated.status === 'completed') contentChanged = true
+        } catch {
+          // 单次轮询失败不打断任务，下一轮继续查询。
+        }
+      }),
+    ])
+    if (sessionId.value !== currentSession) return
+    if (contentChanged) await refreshRecognitionContent()
+    ensureRecognitionPolling()
+  } finally {
+    recognitionPolling = false
+  }
+}
+
+async function refreshRecognitionTasks(): Promise<void> {
+  const targetSession = sessionId.value
+  const loaded = await loadRecognitionTasks(materials.value, mediaLinks.value)
+  if (targetSession !== sessionId.value) return
+  ocrTasks.value = loaded.ocr
+  videoTasks.value = loaded.video
+  ensureRecognitionPolling()
+}
+
+async function handleStartOcr(materialId: string): Promise<void> {
+  recognitionActionError.value = ''
+  try {
+    const task = await reviewService.startOcr(materialId)
+    setOcrTask(task)
+    ensureRecognitionPolling()
+  } catch (error) {
+    recognitionActionError.value = errorMessage(error, '发起 OCR 识别失败，请稍后重试')
+  }
+}
+
+async function handleStartTranscription(linkId: string): Promise<void> {
+  recognitionActionError.value = ''
+  try {
+    const task = await reviewService.startTranscription(linkId)
+    setVideoTask(task)
+    ensureRecognitionPolling()
+  } catch (error) {
+    recognitionActionError.value = errorMessage(error, '发起视频转写失败，请稍后重试')
+  }
+}
+
+async function handleCancelTranscription(linkId: string): Promise<void> {
+  recognitionActionError.value = ''
+  try {
+    const task = await reviewService.cancelTranscription(linkId)
+    setVideoTask(task)
+    ensureRecognitionPolling()
+  } catch (error) {
+    recognitionActionError.value = errorMessage(error, '取消视频转写失败，请稍后重试')
+  }
+}
+
+function handleOcrUpdated(task: OcrTask): void {
+  setOcrTask(task)
+  void refreshRecognitionContent()
 }
 
 watch(
@@ -99,6 +320,10 @@ async function loadPage(): Promise<void> {
   const sequence = ++loadSequence
   pageLoading.value = true
   pageError.value = ''
+  stopRecognitionPolling()
+  recognitionActionError.value = ''
+  ocrTasks.value = {}
+  videoTasks.value = {}
   try {
     const { foundCourse, foundSession } = await resolveSession()
     const [loadedTimeline, loadedClues, loadedMaterials, loadedMediaLinks, loadedKnowledgePoints] =
@@ -109,6 +334,7 @@ async function loadPage(): Promise<void> {
         reviewService.listMediaLinks(sessionId.value),
         reviewService.listKnowledgePoints({ course_id: foundCourse.id }),
       ])
+    const loadedRecognition = await loadRecognitionTasks(loadedMaterials, loadedMediaLinks)
     if (sequence !== loadSequence) return
 
     course.value = foundCourse
@@ -117,6 +343,8 @@ async function loadPage(): Promise<void> {
     allClues.value = loadedClues
     materials.value = loadedMaterials
     mediaLinks.value = loadedMediaLinks
+    ocrTasks.value = loadedRecognition.ocr
+    videoTasks.value = loadedRecognition.video
     knowledgePoints.value = loadedKnowledgePoints
     activeTime.value = null
 
@@ -133,8 +361,10 @@ async function loadPage(): Promise<void> {
       visitedAt: new Date().toISOString(),
     })
     document.title = `${foundSession.title} · 复盘间`
+    ensureRecognitionPolling()
   } catch (error) {
     if (sequence !== loadSequence) return
+    stopRecognitionPolling()
     pageError.value = errorMessage(error, '课次加载失败，请稍后重试')
   } finally {
     if (sequence === loadSequence) pageLoading.value = false
@@ -201,10 +431,12 @@ async function refreshTimeline(): Promise<void> {
 
 async function handleUploaded(): Promise<void> {
   await Promise.all([refreshResources(), refreshSessionMeta(), refreshTimeline()])
+  await refreshRecognitionTasks()
 }
 
 async function handleMediaCreated(): Promise<void> {
   await refreshResources()
+  await refreshRecognitionTasks()
 }
 
 function goCourses(): void {
@@ -212,6 +444,7 @@ function goCourses(): void {
 }
 
 watch([sessionId, courseIdQuery], loadPage, { immediate: true })
+onBeforeUnmount(stopRecognitionPolling)
 </script>
 
 <template>
@@ -252,9 +485,25 @@ watch([sessionId, courseIdQuery], loadPage, { immediate: true })
         :clues="allClues"
         :knowledge-points="knowledgePoints"
         :processed-count="processedClues"
+        :recognition-active-count="recognitionActiveCount"
+        :recognition-failed-count="recognitionFailedCount"
+        :recognition-review-count="recognitionReviewCount"
+        :recognition-completed-count="recognitionCompletedCount"
+        :unstarted-video-count="unstartedVideoCount"
       />
 
-      <SessionResources :materials="materials" :media-links="mediaLinks" />
+      <SessionResources
+        :materials="materials"
+        :media-links="mediaLinks"
+        :ocr-tasks="ocrTasks"
+        :video-tasks="videoTasks"
+        :action-error="recognitionActionError"
+        @start-ocr="handleStartOcr"
+        @start-transcription="handleStartTranscription"
+        @cancel-transcription="handleCancelTranscription"
+        @ocr-updated="handleOcrUpdated"
+        @clear-action-error="recognitionActionError = ''"
+      />
 
       <div class="review-layout">
         <ClueList
@@ -263,6 +512,8 @@ watch([sessionId, courseIdQuery], loadPage, { immediate: true })
           :selected-id="selectedClueId"
           :filter-status="filterStatus"
           :pending-material-count="pendingMaterialCount"
+          :recognition-active-count="recognitionActiveCount"
+          :recognition-failed-count="recognitionFailedCount"
           @select="selectedClueId = $event"
           @filter="filterStatus = $event"
         />
@@ -278,6 +529,9 @@ watch([sessionId, courseIdQuery], loadPage, { immediate: true })
           :items="timeline"
           :active-time="activeTime"
           :pending-material-count="pendingMaterialCount"
+          :recognition-active-count="recognitionActiveCount"
+          :recognition-failed-count="recognitionFailedCount"
+          :unstarted-video-count="unstartedVideoCount"
           @seek="seek"
         />
       </div>

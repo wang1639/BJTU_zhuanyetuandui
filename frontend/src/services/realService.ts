@@ -19,6 +19,18 @@ export const realService: ReviewService = {
 
   createMediaLink: (sessionId, input) => apiClient.createMediaLink(sessionId, input),
 
+  getOcr: (materialId) => apiClient.getOcr(materialId),
+
+  startOcr: (materialId) => apiClient.startOcr(materialId),
+
+  correctOcr: (materialId, correctedText) => apiClient.correctOcr(materialId, correctedText),
+
+  getTranscript: (linkId) => apiClient.getTranscript(linkId),
+
+  startTranscription: (linkId) => apiClient.startTranscription(linkId),
+
+  cancelTranscription: (linkId) => apiClient.cancelTranscription(linkId),
+
   listReviewClues: (sessionId, filters) => apiClient.listReviewClues(sessionId, filters),
 
   getReviewClue: (clueId) => apiClient.getReviewClue(clueId),

@@ -16,6 +16,8 @@ export type MaterialType = 'audio' | 'transcript' | 'slide' | 'note'
 
 export type MaterialStatus = 'pending' | 'completed'
 
+export type TaskStatus = 'pending' | 'processing' | 'completed' | 'failed'
+
 export interface Course {
   id: string
   name: string
@@ -46,6 +48,10 @@ export interface TranscriptEvidence {
   start_time: number | null
   end_time: number | null
   text: string
+  media_link_id?: string | null
+  video_url?: string | null
+  confidence?: number | null
+  needs_review?: boolean
 }
 
 export interface SlideEvidence {
@@ -57,6 +63,11 @@ export interface SlideEvidence {
 export interface NoteEvidence {
   type: 'note'
   text: string
+  material_id?: string | null
+  image_url?: string | null
+  confidence?: number | null
+  needs_review?: boolean
+  corrected?: boolean
 }
 
 export interface QuestionMarkEvidence {
@@ -80,6 +91,13 @@ export interface TimelineItem {
   note_excerpt: string | null
   question_mark: string | null
   knowledge_point_ids: string[]
+  material_id?: string | null
+  image_url?: string | null
+  media_link_id?: string | null
+  video_url?: string | null
+  confidence?: number | null
+  needs_review?: boolean
+  corrected?: boolean
 }
 
 export interface EvidenceSummary {
@@ -146,6 +164,40 @@ export interface MediaLinkCreateInput {
   kind: MediaLinkKind
   title: string
   url: string
+}
+
+export interface RecognitionTaskBase {
+  task_id: string
+  status: TaskStatus
+  progress: number
+  retry_count: number
+  updated_at: number
+  error: ApiErrorBody | null
+  needs_review: boolean
+  confidence: number | null
+}
+
+export interface OcrTask extends RecognitionTaskBase {
+  material_id: string
+  image_url: string | null
+  recognized_text: string | null
+  corrected_text: string | null
+}
+
+export interface VideoTranscriptSegment {
+  id: string
+  material_id: string
+  start_time: number
+  end_time: number
+  text: string
+  confidence: number | null
+  needs_review: boolean
+}
+
+export interface VideoTranscriptTask extends RecognitionTaskBase {
+  link_id: string
+  video_url: string
+  segments: VideoTranscriptSegment[]
 }
 
 export interface KnowledgePoint {
