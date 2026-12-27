@@ -2,7 +2,8 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlmodel import Session, select
+from sqlalchemy.dialects.sqlite import insert
+from sqlmodel import Session
 
 from ..database import get_session
 from ..models import ClassSession, Course
@@ -37,23 +38,22 @@ def list_courses(db: DatabaseSession) -> list[CourseResponse]:
 @router.post("", status_code=201, responses={409: {"model": ErrorResponse}})
 def create_course(payload: CourseCreateRequest, db: DatabaseSession) -> CourseResponse:
     course_code = payload.course_code or f"COURSE-{uuid4().hex[:8].upper()}"
-    existing = db.exec(select(Course).where(Course.course_code == course_code)).first()
-    if existing is not None:
-        raise HTTPException(409, detail={"detail": "课程编码已存在", "code": "COURSE_CODE_EXISTS"})
-
-    course = Course(
+    course = CourseResponse(
         id=f"course-{uuid4().hex}",
         name=payload.name,
         course_code=course_code,
-    )
-    db.add(course)
-    db.commit()
-    return CourseResponse(
-        id=course.id,
-        name=course.name,
-        course_code=course.course_code,
         session_count=0,
     )
+    statement = (
+        insert(Course)
+        .values(id=course.id, name=course.name, course_code=course.course_code)
+        .on_conflict_do_nothing(index_elements=[Course.course_code])
+    )
+    if db.execute(statement).rowcount == 0:
+        db.rollback()
+        raise HTTPException(409, detail={"detail": "课程编码已存在", "code": "COURSE_CODE_EXISTS"})
+    db.commit()
+    return course
 
 
 @router.post("/{course_id}/sessions", status_code=201, responses={404: {"model": ErrorResponse}})

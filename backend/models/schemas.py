@@ -2,9 +2,10 @@ from datetime import date as CalendarDate
 from enum import StrEnum
 from time import time
 from typing import Annotated, Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import BeforeValidator, ConfigDict, Field as SchemaField
-from pydantic import StringConstraints, model_validator
+from pydantic import HttpUrl, StringConstraints, TypeAdapter, field_validator, model_validator
 from sqlalchemy import Enum as DatabaseEnum
 from sqlmodel import Field, SQLModel
 
@@ -43,6 +44,7 @@ class MediaLinkKind(StrEnum):
 ResourceId = Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 MediaUrl = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048, pattern=r"^https?://")]
+http_url_adapter = TypeAdapter(HttpUrl)
 Seconds = Annotated[float, SchemaField(strict=True, ge=0, allow_inf_nan=False)]
 Count = Annotated[int, SchemaField(strict=True, ge=0)]
 Page = Annotated[int, SchemaField(strict=True, ge=1)]
@@ -98,6 +100,21 @@ class ClassSessionUpdate(Schema):
     title: Text
     date: CalendarDate
 
+    @field_validator("date", mode="before")
+    @classmethod
+    def validate_calendar_date(cls, value: object) -> CalendarDate:
+        if type(value) is CalendarDate:
+            return value
+        if isinstance(value, str):
+            try:
+                date = CalendarDate.fromisoformat(value)
+            except ValueError:
+                pass
+            else:
+                if value == date.isoformat():
+                    return date
+        raise ValueError("课次日期须使用 YYYY-MM-DD 格式")
+
 
 class ClassSessionCreate(ClassSessionUpdate, Record):
     course_id: ResourceId = Field(foreign_key="course.id", index=True)
@@ -141,6 +158,17 @@ class MediaLinkUpdate(Schema):
     kind: MediaLinkKind
     title: Text
     url: MediaUrl
+
+    @field_validator("url")
+    @classmethod
+    def validate_media_url(cls, value: str) -> str:
+        if "\\" in value or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value):
+            raise ValueError("视频链接含有无效字符")
+        if not urlsplit(value).hostname:
+            raise ValueError("视频链接须包含有效主机名")
+        http_url_adapter.validate_python(value)
+        # 保留用户提交的 URL，避免改变带签名链接的路径和查询参数。
+        return value
 
 
 class MediaLinkCreate(MediaLinkUpdate, Record):

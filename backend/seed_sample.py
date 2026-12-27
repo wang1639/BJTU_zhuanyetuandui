@@ -2,8 +2,9 @@ from argparse import ArgumentParser
 from collections import defaultdict
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import Engine, text
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlmodel import Session
 
 from .database import DATABASE_PATH, engine, init_db
@@ -92,6 +93,16 @@ def main() -> None:
     try:
         count = import_sample(sample_path=args.sample_path)
         print(f"样例导入完成，新增 {count} 条记录。数据库位于 {DATABASE_PATH}")
+    except OSError as exc:
+        parser.exit(1, f"无法读取样例或创建数据库：{exc}\n")
+    except ValidationError as exc:
+        parser.exit(1, f"样例 JSON 校验失败：{exc}\n")
+    except ValueError as exc:
+        parser.exit(1, f"样例数据关联无效：{exc}\n")
+    except IntegrityError:
+        parser.exit(1, "样例与已有数据冲突，或包含无效的数据引用。\n")
+    except OperationalError:
+        parser.exit(1, f"无法写入样例数据库：{DATABASE_PATH}\n")
     finally:
         engine.dispose()
 

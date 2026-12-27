@@ -123,6 +123,8 @@ def save_material(
         raise HTTPException(413, detail={"detail": "文件大小超过 50 MiB", "code": "FILE_TOO_LARGE"})
 
     filename = Path((upload.filename or "").replace("\\", "/")).name.strip()
+    if any(ord(char) < 32 or ord(char) == 127 for char in filename):
+        raise HTTPException(400, detail={"detail": "文件名包含无效字符", "code": "INVALID_FILE"})
     extension = Path(filename).suffix.lower()
     if extension not in EXTENSIONS[material_type]:
         raise HTTPException(415, detail={"detail": "文件扩展名与材料类型不匹配", "code": "UNSUPPORTED_FILE_TYPE"})

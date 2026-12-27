@@ -1,4 +1,7 @@
 import json
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
 import pytest
@@ -11,13 +14,15 @@ from backend.main import create_app
 from backend.models import ClassSession, Material, ReviewAction, ReviewClue, Slide
 from backend.models.schemas import MaterialStatus
 from backend.seed_sample import SAMPLE_PATH, import_sample
-from backend.services.materials import UPLOAD_DIR
+from backend.services import materials as material_service
 
 COURSE_ID = "course-data-structures"
 SESSION_ID = "session-ds-tree"
 CLUE_URL = "/api/review-clues/clue-ds-traversal"
 LIST_URL = f"/api/sessions/{SESSION_ID}/review-clues"
 TIMELINE_URL = f"/api/sessions/{SESSION_ID}/timeline"
+MATERIALS_URL = f"/api/sessions/{SESSION_ID}/materials"
+MEDIA_LINKS_URL = f"/api/sessions/{SESSION_ID}/media-links"
 
 
 @pytest.fixture
@@ -30,7 +35,14 @@ def db_engine(tmp_path):
 
 
 @pytest.fixture
-def client(db_engine):
+def upload_dir(tmp_path, monkeypatch):
+    directory = tmp_path / "uploads"
+    monkeypatch.setattr(material_service, "UPLOAD_DIR", directory)
+    return directory
+
+
+@pytest.fixture
+def client(db_engine, upload_dir):
     with TestClient(create_app(db_engine)) as test_client:
         yield test_client
 
@@ -55,6 +67,10 @@ def test_empty_courses_and_missing_resources(client):
         (TIMELINE_URL, "SESSION_NOT_FOUND"),
         (LIST_URL, "SESSION_NOT_FOUND"),
         (CLUE_URL, "CLUE_NOT_FOUND"),
+        (MATERIALS_URL, "SESSION_NOT_FOUND"),
+        (MEDIA_LINKS_URL, "SESSION_NOT_FOUND"),
+        ("/files/missing", "FILE_NOT_FOUND"),
+        ("/api/missing", "NOT_FOUND"),
     ):
         response = client.get(url)
         assert response.status_code == 404
@@ -74,6 +90,18 @@ def test_import_and_fetch_courses(client, db_engine):
     sessions = client.get(f"/api/courses/{COURSE_ID}/sessions")
     assert sessions.status_code == 200
     assert [(row["id"], row["material_status"]) for row in sessions.json()] == [(SESSION_ID, "completed")]
+
+
+def test_seed_cli_reports_missing_sample(tmp_path):
+    result = subprocess.run(
+        [sys.executable, "-X", "utf8", "-m", "data.seed", str(tmp_path / "missing.json")],
+        capture_output=True,
+        encoding="utf-8",
+        timeout=10,
+    )
+    assert result.returncode == 1
+    assert "无法读取样例" in result.stderr
+    assert "Traceback" not in result.stderr
 
 
 def test_fetch_timeline(client, db_engine):
@@ -110,6 +138,8 @@ def test_empty_session_timeline_and_clues(client, db_engine):
     clues = client.get("/api/sessions/session-empty/review-clues")
     assert clues.status_code == 200
     assert clues.json() == []
+    assert client.get("/api/sessions/session-empty/materials").json() == []
+    assert client.get("/api/sessions/session-empty/media-links").json() == []
 
 
 def test_filter_knowledge_points(client, db_engine):
@@ -237,6 +267,13 @@ def test_query_openapi_examples(client):
     patch = paths["/api/review-clues/{clue_id}"]["patch"]
     body = patch["requestBody"]["content"]["application/json"]
     assert body["examples"]["modified"]["value"]["status"] == "modified"
+    upload = paths["/api/sessions/{session_id}/materials"]["post"]
+    assert "multipart/form-data" in upload["requestBody"]["content"]
+    assert "application/octet-stream" in paths["/files/{material_id}"]["get"]["responses"]["200"]["content"]
+    for code in ("400", "404", "413", "415", "422", "500"):
+        assert upload["responses"][code]["content"]["application/json"]["schema"] == {
+            "$ref": "#/components/schemas/ErrorResponse",
+        }
 
 
 def test_patch_persists_status_and_answers(db_engine):
@@ -279,6 +316,20 @@ def test_invalid_patch_leaves_state_unchanged(client, db_engine, payload):
     assert client.get(CLUE_URL).json()["status"] == "pending"
     with Session(db_engine) as db:
         assert db.exec(select(ReviewAction)).all() == []
+
+
+def test_malformed_requests_use_common_error_format(client):
+    invalid_json = client.post("/api/courses", content="{", headers={"Content-Type": "application/json"})
+    invalid_form = client.post(MATERIALS_URL, content="invalid", headers={"Content-Type": "multipart/form-data"})
+    for response in (invalid_json, invalid_form):
+        assert response.status_code == 422
+        assert set(response.json()) == {"detail", "code"}
+        assert response.json()["code"] == "VALIDATION_ERROR"
+
+    wrong_method = client.delete("/api/courses")
+    assert wrong_method.status_code == 405
+    assert "allow" in wrong_method.headers
+    assert wrong_method.json()["code"] == "METHOD_NOT_ALLOWED"
 
 
 def test_create_course_and_session(client, db_engine):
@@ -329,9 +380,6 @@ def test_upload_legacy_ppt(client, db_engine):
     assert material["filename"] == "lesson1.ppt"
     assert material["type"] == "slide"
     assert material["status"] == "pending"
-    for path in UPLOAD_DIR.glob(f"{material['material_id']}*"):
-        path.unlink()
-
     invalid = client.post(
         f"/api/sessions/{SESSION_ID}/materials",
         data={"type": "slide"},
@@ -353,8 +401,6 @@ def test_upload_classroom_audio(client, db_engine):
     material = response.json()
     assert material["type"] == "audio"
     assert material["status"] == "pending"
-    for path in UPLOAD_DIR.glob(f"{material['material_id']}*"):
-        path.unlink()
 
 
 def test_upload_image_note_and_list_materials(client, db_engine):
@@ -377,8 +423,19 @@ def test_upload_image_note_and_list_materials(client, db_engine):
     file_response = client.get(uploaded["file_url"])
     assert file_response.status_code == 200
     assert file_response.content == content
-    for path in UPLOAD_DIR.glob(f"{material['material_id']}*"):
-        path.unlink()
+    partial = client.get(uploaded["file_url"], headers={"Range": "bytes=0-3"})
+    assert partial.status_code == 206
+    assert partial.content == content[:4]
+    assert partial.headers["content-range"] == f"bytes 0-3/{len(content)}"
+
+    malformed = client.get(uploaded["file_url"], headers={"Range": "items=0-3"})
+    assert malformed.status_code == 400
+    assert malformed.json()["code"] == "INVALID_RANGE"
+
+    unsatisfiable = client.get(uploaded["file_url"], headers={"Range": "bytes=1000-"})
+    assert unsatisfiable.status_code == 416
+    assert unsatisfiable.headers["content-range"] == f"bytes */{len(content)}"
+    assert unsatisfiable.json()["code"] == "RANGE_NOT_SATISFIABLE"
 
 
 def test_create_and_list_media_links(client, db_engine):
@@ -388,14 +445,14 @@ def test_create_and_list_media_links(client, db_engine):
         json={
             "kind": "video",
             "title": "二叉树遍历录播",
-            "url": "https://example.com/lesson.mp4",
+            "url": "https://example.com:8443/lesson.m3u8?token=a%2Bb&expires=123",
         },
     )
     assert created.status_code == 201
     link = created.json()
     assert link["kind"] == "video"
     assert link["session_id"] == SESSION_ID
-    assert link["url"] == "https://example.com/lesson.mp4"
+    assert link["url"] == "https://example.com:8443/lesson.m3u8?token=a%2Bb&expires=123"
 
     listed = client.get(f"/api/sessions/{SESSION_ID}/media-links").json()
     assert [item["id"] for item in listed] == [link["id"]]
@@ -406,3 +463,94 @@ def test_create_and_list_media_links(client, db_engine):
     )
     assert invalid.status_code == 422
     assert invalid.json()["code"] == "VALIDATION_ERROR"
+
+
+@pytest.mark.parametrize(
+    "fields,files,status,code",
+    [
+        ({"type": "note"}, {"file": ("note.txt", b"")}, 400, "INVALID_FILE"),
+        ({"type": "note"}, {"file": ("note.txt", b"\xff")}, 415, "UNSUPPORTED_FILE_TYPE"),
+        ({"type": "note"}, {"file": ("note.exe", b"hello")}, 415, "UNSUPPORTED_FILE_TYPE"),
+        ({"type": "slide"}, {"file": ("slide.pdf", b"%PDF-1.4\nbroken")}, 400, "INVALID_FILE"),
+        ({"type": "note"}, {}, 422, "VALIDATION_ERROR"),
+        ({"type": "video"}, {"file": ("note.txt", b"hello")}, 422, "VALIDATION_ERROR"),
+        ({"type": ["note", "note"]}, {"file": ("note.txt", b"hello")}, 422, "VALIDATION_ERROR"),
+        ({"type": "note", "extra": "value"}, {"file": ("note.txt", b"hello")}, 422, "VALIDATION_ERROR"),
+        ({"type": "note"}, [("file", ("a.txt", b"a")), ("file", ("b.txt", b"b"))], 422, "VALIDATION_ERROR"),
+    ],
+)
+def test_upload_rejects_invalid_files_and_forms(client, db_engine, upload_dir, fields, files, status, code):
+    import_sample(db_engine)
+    before = client.get(MATERIALS_URL).json()
+    response = client.post(MATERIALS_URL, data=fields, files=files)
+    assert response.status_code == status
+    assert set(response.json()) == {"detail", "code"}
+    assert response.json()["code"] == code
+    assert client.get(MATERIALS_URL).json() == before
+    assert not upload_dir.exists()
+
+
+def test_upload_size_limit_and_retry(client, db_engine, monkeypatch):
+    import_sample(db_engine)
+    before = client.get(MATERIALS_URL).json()
+    monkeypatch.setattr(material_service, "MAX_FILE_SIZE", 4)
+    failed = client.post(MATERIALS_URL, data={"type": "note"}, files={"file": ("note.txt", b"hello")})
+    assert failed.status_code == 413
+    assert failed.json()["code"] == "FILE_TOO_LARGE"
+    assert client.get(MATERIALS_URL).json() == before
+
+    retried = client.post(MATERIALS_URL, data={"type": "note"}, files={"file": ("note.txt", b"test")})
+    assert retried.status_code == 201
+    assert client.get(f"/files/{retried.json()['material_id']}").content == b"test"
+
+
+def test_failed_upload_commit_removes_file_and_rolls_back(db_engine, upload_dir, monkeypatch):
+    import_sample(db_engine)
+    with TestClient(create_app(db_engine), raise_server_exceptions=False) as test_client:
+        before = test_client.get(MATERIALS_URL).json()
+
+        def fail_commit(db):
+            db.flush()
+            raise RuntimeError("simulated write failure")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(Session, "commit", fail_commit)
+            failed = test_client.post(
+                MATERIALS_URL,
+                data={"type": "note", "caption": "笔记摘要"},
+                files={"file": ("note.png", b"\x89PNG\r\n\x1a\n")},
+            )
+        assert failed.status_code == 500
+        assert failed.json() == {"detail": "服务端处理失败", "code": "INTERNAL_ERROR"}
+        assert list(upload_dir.iterdir()) == []
+        assert test_client.get(MATERIALS_URL).json() == before
+
+
+@pytest.mark.parametrize("url", ["https://", "https:///lesson.mp4", "https://bad host/lesson", "https://example.com:99999"])
+def test_invalid_video_links(client, db_engine, url):
+    import_sample(db_engine)
+    response = client.post(MEDIA_LINKS_URL, json={"kind": "video", "title": "录播", "url": url})
+    assert response.status_code == 422
+    assert response.json()["code"] == "VALIDATION_ERROR"
+    assert client.get(MEDIA_LINKS_URL).json() == []
+
+
+@pytest.mark.parametrize("date_value", [0, "2026-02-29", "2026-12-18T00:00:00", "20261218"])
+def test_invalid_session_date(client, db_engine, date_value):
+    import_sample(db_engine)
+    url = f"/api/courses/{COURSE_ID}/sessions"
+    response = client.post(url, json={"title": "课次", "date": date_value})
+    assert response.status_code == 422
+    assert response.json()["code"] == "VALIDATION_ERROR"
+    assert len(client.get(url).json()) == 1
+
+
+def test_concurrent_course_code_conflict(client):
+    def create_course(name):
+        return client.post("/api/courses", json={"name": name, "course_code": "CS-SAME"})
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        responses = list(executor.map(create_course, ["课程一", "课程二"]))
+    assert sorted(response.status_code for response in responses) == [201, 409]
+    assert next(response for response in responses if response.status_code == 409).json()["code"] == "COURSE_CODE_EXISTS"
+    assert len(client.get("/api/courses").json()) == 1

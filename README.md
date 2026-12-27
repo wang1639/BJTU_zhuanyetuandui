@@ -23,19 +23,28 @@ Vue 3 + TypeScript 前端，FastAPI + SQLite 后端。系统面向计算机类�
 
 ### 后端（仓库根目录）
 
+使用 Python 3.11 或以上版本。在 PowerShell 中创建虚拟环境、安装依赖并导入演示课次。
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -c "from backend.database import init_db; init_db()"
 .\.venv\Scripts\python.exe -m data.seed
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
 ```
 
-默认数据库为 `data/review.sqlite3`。导入样例和启动服务时也会自动创建缺失的表。导入命令为“二叉树的遍历”课次生成两条可查询的线索。已有第二阶段数据也可以重新导入，以更新模拟线索的提示和触发原因。重复导入保留线索 ID、复盘状态、作答和补写内容。也可运行 `python -m data.seed <样例路径>` 导入采用同一 JSON 结构的其他课堂材料和知识点模板。
+默认数据库为 `data/review.sqlite3`，上传的文件保存在 `data/uploads/`。样例导入和服务启动都会创建缺失的表。只启动服务可从空课程列表开始。运行 `python -m data.seed` 可载入“二叉树的遍历”课次及其两条规则线索。重复导入会保留线索 ID、复盘状态、作答和补写。可通过 `python -m data.seed "样例路径.json"` 导入采用同一 JSON 结构的其他课堂样例，命令失败时会返回非零退出码及错误说明。
 
-在 <http://127.0.0.1:8000/docs> 查询 `session-ds-tree` 的线索列表和 `clue-ds-traversal` 的详情。使用 `PATCH /api/review-clues/{clue_id}` 的示例请求提交作答和补写，再查询详情核对已保存的状态、作答和证据。
+#### Swagger 演示
 
-在另一个 PowerShell 中从仓库根目录运行接口测试。测试使用临时 SQLite 数据库。
+在 <http://127.0.0.1:8000/docs> 展开相应接口，点击 **Try it out**，填写参数后点击 **Execute**。
+
+1. 用 `GET /api/courses` 查看“数据结构”，再用 `GET /api/courses/{course_id}/sessions` 和课程 ID `course-data-structures` 找到样例课次。
+2. 以 `session-ds-tree` 查询课次时间轴与线索列表，查看转写、课件页、笔记和疑问标记。用 `GET /api/review-clues/{clue_id}` 和 `clue-ds-traversal` 查看线索的理由与证据。
+3. 用同一线索 ID 调用 PATCH，选择 `modified` 请求示例保存作答和补写。重启后再次查询详情，核对状态、作答、补写和证据。
+4. 将 PATCH 请求的 `status` 改为 `invalid`，检查 422 和 `VALIDATION_ERROR`。用 `missing` 作为课次 ID 查询时间轴，检查 404 和 `SESSION_NOT_FOUND`。
+5. 向样例课次上传一个空的 `.txt` 笔记文件，检查 400 和 `INVALID_FILE`。换成非空 UTF-8 笔记文件重试，检查 201 和 `pending`。需要演示空课次时，用新建课次接口创建一条课次，再查询它的材料、时间轴和线索。
+
+在另一个 PowerShell 中从仓库根目录运行接口测试。测试使用临时 SQLite 数据库及临时上传目录。
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q tests
@@ -68,7 +77,7 @@ frontend/README.md          前端启动与功能说明
 
 ## 验证
 
-- 后端：`pytest -q tests`，23 项测试通过，覆盖规则线索、证据校验、接口查询和复盘结果持久化
+- 后端覆盖规则线索、证据校验、空结果、非法参数、上传失败与重试、文件分段读取、并发重复课程冲突和复盘结果持久化
 - 前端：`npm run type-check`、`npm run build` 通过
 - 浏览器联调：第三阶段五阶段流程展示、课程 / 课次创建、课堂录音与图片笔记上传、HLS 视频加载、两条规则线索、主动回忆、证据展开、确认 / 忽略 / 修改 / 补记、刷新恢复均已验证
 

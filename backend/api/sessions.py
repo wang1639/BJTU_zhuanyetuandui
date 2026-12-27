@@ -29,21 +29,35 @@ def require_class_session(db: Session, session_id: str) -> ClassSession:
     return class_session
 
 
-async def require_single_file(request: Request) -> None:
+async def validate_upload_form(request: Request) -> None:
     form = await request.form()
-    file_count = sum(isinstance(value, FormUploadFile) for _, value in form.multi_items())
-    if file_count != 1:
+    items = form.multi_items()
+    if len(items) != len(form) or set(form) - {"file", "type", "caption"}:
+        raise HTTPException(422, detail={"detail": "上传表单含有重复或未知字段", "code": "VALIDATION_ERROR"})
+    if not isinstance(form.get("file"), FormUploadFile):
         raise HTTPException(422, detail={"detail": "每次须上传一个文件", "code": "VALIDATION_ERROR"})
+    if not isinstance(form.get("type"), str) or not isinstance(form.get("caption", ""), str):
+        raise HTTPException(422, detail={"detail": "材料类型和摘要须为文本", "code": "VALIDATION_ERROR"})
 
 
 @router.post(
     "/{session_id}/materials",
     status_code=201,
-    dependencies=[Depends(require_single_file)],
-    responses={code: {"model": ErrorResponse} for code in (400, 404, 413, 415)},
+    summary="上传课次材料",
+    description="每次上传一个文件，文件须大于 0 字节且不超过 50 MiB。上传图片笔记时可提供摘要。",
+    dependencies=[Depends(validate_upload_form)],
+    responses={
+        201: json_example({
+            "material_id": "material-001", "type": "note", "filename": "notes.txt", "status": "pending",
+        }),
+        400: {"model": ErrorResponse},
+        404: not_found("课次不存在", "SESSION_NOT_FOUND"),
+        413: {"model": ErrorResponse},
+        415: {"model": ErrorResponse},
+    },
 )
 def upload_material(
-    session_id: ResourceId,
+    session_id: SessionIdPath,
     db: DatabaseSession,
     type: Annotated[MaterialType, Form()],
     file: Annotated[UploadFile, File()],
