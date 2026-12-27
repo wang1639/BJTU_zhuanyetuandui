@@ -1,4 +1,5 @@
 from collections import Counter
+from hashlib import sha256
 from uuid import uuid4
 
 from sqlalchemy import func, literal_column, text
@@ -6,7 +7,8 @@ from sqlmodel import Session, select
 
 from ..algorithms.review_clues import generate_clue
 from ..models import (
-    ClassSession, ClueEvidence, KnowledgePoint, Material, Note, ReviewAction, ReviewClue, Slide, TranscriptSegment,
+    ClassSession, ClueEvidence, KnowledgePoint, Material, MediaLink, Note, OCRResult,
+    ReviewAction, ReviewClue, Slide, TranscriptSegment, VideoSegmentSource,
 )
 from ..models.schemas import (
     ClueEvidenceCreate,
@@ -32,11 +34,32 @@ LEGACY_RULE_REASONS = {
     "模拟规则：该知识点关联了可复查的课堂材料。",
     "需人工核对：当前缺少可用的课堂证据。",
 }
+REVIEW_THRESHOLD = 0.75
+
+
+def low_confidence(confidence: float | None) -> bool:
+    return confidence is None or confidence < REVIEW_THRESHOLD
+
+
+def image_source(material: Material, ocr: OCRResult) -> dict:
+    return {
+        "material_id": material.id, "image_url": material_file_url(material),
+        "confidence": ocr.confidence, "needs_review": not ocr.corrected_text and low_confidence(ocr.confidence),
+        "corrected": bool(ocr.corrected_text),
+    }
+
+
+def video_source(source: VideoSegmentSource, link: MediaLink) -> dict:
+    return {
+        "media_link_id": link.id, "video_url": link.url,
+        "confidence": source.confidence, "needs_review": low_confidence(source.confidence),
+    }
 
 
 def load_clues(db: Session, *conditions) -> dict[str, tuple[ReviewClue, str, list[Evidence]]]:
     statement = (
-        select(ReviewClue, KnowledgePoint.name, ClueEvidence.type, Material, TranscriptSegment, Slide, Note)
+        select(ReviewClue, KnowledgePoint.name, ClueEvidence.type, Material, TranscriptSegment, Slide, Note,
+               OCRResult, VideoSegmentSource, MediaLink)
         .select_from(ReviewClue)
         .join(ClassSession, ClassSession.id == ReviewClue.session_id)
         .join(KnowledgePoint, KnowledgePoint.id == ReviewClue.knowledge_point_id)
@@ -45,6 +68,9 @@ def load_clues(db: Session, *conditions) -> dict[str, tuple[ReviewClue, str, lis
         .outerjoin(Slide, Slide.id == ClueEvidence.slide_id)
         .outerjoin(Note, Note.id == ClueEvidence.note_id)
         .join(Material, Material.id == func.coalesce(TranscriptSegment.material_id, Slide.material_id, Note.material_id))
+        .outerjoin(OCRResult, OCRResult.note_id == Note.id)
+        .outerjoin(VideoSegmentSource, VideoSegmentSource.id == TranscriptSegment.id)
+        .outerjoin(MediaLink, MediaLink.id == VideoSegmentSource.link_id)
         .where(
             KnowledgePoint.course_id == ClassSession.course_id,
             Material.session_id == ClassSession.id,
@@ -54,8 +80,9 @@ def load_clues(db: Session, *conditions) -> dict[str, tuple[ReviewClue, str, lis
         .order_by(ReviewClue.id, ClueEvidence.id)
     )
     clues: dict[str, tuple[ReviewClue, str, list[Evidence]]] = {}
-    for clue, point_name, kind, material, segment, slide, note in db.exec(statement):
-        evidence = build_evidence(kind, material, segment, slide, note)
+    for clue, point_name, kind, material, segment, slide, note, ocr, source, link in db.exec(statement):
+        extra = video_source(source, link) if source and link else image_source(material, ocr) if ocr else {}
+        evidence = build_evidence(kind, material, segment, slide, note, extra)
         if evidence is not None:
             if clue.id not in clues:
                 clues[clue.id] = (clue, point_name, [])
@@ -69,11 +96,14 @@ def build_evidence(
     segment: TranscriptSegment | None,
     slide: Slide | None,
     note: Note | None,
+    extra: dict | None = None,
 ) -> Evidence | None:
     if material.status != MaterialStatus.completed:
         return None
     if kind == EvidenceType.transcript and material.type == MaterialType.transcript and segment and segment.text.strip():
-        return TranscriptEvidence(type=kind, start_time=segment.start_time, end_time=segment.end_time, text=segment.text)
+        return TranscriptEvidence(
+            type=kind, start_time=segment.start_time, end_time=segment.end_time, text=segment.text, **(extra or {}),
+        )
     if kind == EvidenceType.slide and material.type == MaterialType.slide and slide and slide.file_url.strip():
         file_url = slide.file_url
         if file_url.startswith("/files/") and file_url != material_file_url(material):
@@ -83,8 +113,56 @@ def build_evidence(
         if kind == EvidenceType.question_mark and note.is_question_mark:
             return QuestionMarkEvidence(type=kind, timestamp=note.timestamp, text=note.text)
         if kind == EvidenceType.note and not note.is_question_mark:
-            return NoteEvidence(type=kind, text=note.text)
+            if extra and not extra["image_url"]:
+                return None
+            return NoteEvidence(type=kind, text=note.text, **(extra or {}))
     return None
+
+
+def publish_recognition_clues(
+    db: Session,
+    material: Material,
+    records: list[Note] | list[TranscriptSegment],
+    ocr: OCRResult | None = None,
+    video_link: MediaLink | None = None,
+) -> None:
+    if ocr is not None and not material_file_url(material):
+        return
+    lesson = db.get(ClassSession, material.session_id)
+    points = db.exec(select(KnowledgePoint).where(KnowledgePoint.course_id == lesson.course_id))
+    searchable = [(record, "".join(record.text.casefold().split())) for record in records]
+    for point in points:
+        term = "".join(point.name.casefold().split())
+        if not term:
+            continue
+        match = next((record for record, content in searchable if term in content), None)
+        if match is None:
+            continue
+        key = sha256(f"{material.id}/{point.id}".encode()).hexdigest()
+        clue_id = f"recognition-{key}"
+        if db.get(ReviewClue, clue_id) is not None:
+            continue
+        is_note = isinstance(match, Note)
+        description = "图片笔记" if is_note else "视频转写"
+        source = None if is_note else db.get(VideoSegmentSource, match.id)
+        confidence = ocr.confidence if ocr is not None else source.confidence
+        extra = image_source(material, ocr) if ocr is not None else video_source(source, video_link)
+        kind = EvidenceType.note if is_note else EvidenceType.transcript
+        evidence = build_evidence(kind, material, None if is_note else match, None, match if is_note else None, extra)
+        if evidence is None:
+            continue
+        generated = generate_clue(
+            clue_id=clue_id, session_id=material.session_id, knowledge_point_id=point.id,
+            knowledge_point_name=point.name, evidence=[evidence],
+        )
+        generated.trigger_reason = f"{description}关联了「{point.name}」，请对照原始材料复核。"
+        generated.confidence = confidence
+        db.add(ReviewClue.model_validate(generated))
+        db.flush()
+        db.add(ClueEvidence(
+            id=f"recognition-evidence-{key}", clue_id=clue_id, type=kind,
+            note_id=match.id if is_note else None, transcript_segment_id=None if is_note else match.id,
+        ))
 
 
 def publish_rule_clue(

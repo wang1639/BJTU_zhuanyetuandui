@@ -3,6 +3,8 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from threading import Event
+from time import monotonic, sleep
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,9 +12,11 @@ from sqlalchemy import inspect
 from sqlmodel import Session, select
 
 from backend.database import create_db_engine, init_db
+from backend.extractors import recognition as extractor
+from backend.extractors import video_source
 from backend.main import create_app
 from backend.models import ClassSession, Material, ReviewAction, ReviewClue, Slide
-from backend.models.schemas import MaterialStatus
+from backend.models.schemas import MaterialStatus, RecognitionSegment
 from backend.seed_sample import SAMPLE_PATH, import_sample
 from backend.services import materials as material_service
 
@@ -53,6 +57,7 @@ def test_database_initialization(db_engine):
     assert set(inspect(db_engine).get_table_names()) == {
         "course", "class_session", "material", "transcript_segment", "slide", "note",
         "knowledge_point", "review_clue", "clue_evidence", "review_action", "media_link",
+        "ocr_result", "media_processing_task", "video_segment_source",
     }
     with db_engine.connect() as connection:
         assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
@@ -463,6 +468,169 @@ def test_create_and_list_media_links(client, db_engine):
     )
     assert invalid.status_code == 422
     assert invalid.json()["code"] == "VALIDATION_ERROR"
+
+
+def wait_for_recognition(client, url, status):
+    deadline = monotonic() + 5
+    while monotonic() < deadline:
+        response = client.get(url)
+        assert response.status_code == 200
+        result = response.json()
+        if result["status"] == status:
+            return result
+        assert result["status"] not in {"completed", "failed"}, result
+        sleep(0.03)
+    pytest.fail(f"{url} did not reach {status}")
+
+
+def test_ocr_correction_evidence_and_restart(db_engine, upload_dir, monkeypatch):
+    image = b"\x89PNG\r\n\x1a\n" + b"test-image"
+    monkeypatch.setattr(extractor, "recognize_image", lambda path, check: ("二叉树的遍历 初稿", 0.41))
+    with TestClient(create_app(db_engine)) as client:
+        import_sample(db_engine)
+        upload = client.post(MATERIALS_URL, data={"type": "note", "caption": "原始摘要"},
+                             files={"file": ("notes.png", image, "image/png")})
+        assert upload.status_code == 201
+        material = upload.json()["material_id"]
+        url = f"/api/materials/{material}/ocr"
+        result = wait_for_recognition(client, url, "completed")
+        assert result["needs_review"] and result["confidence"] == 0.41
+        assert client.get(result["image_url"]).content == image
+        assert client.patch(url, json={"corrected_text": " "}).status_code == 422
+        corrected = "二叉树的遍历 校正版"
+        assert client.patch(url, json={"corrected_text": corrected}).json()["corrected_text"] == corrected
+        monkeypatch.setattr(extractor, "recognize_image", lambda path, check: ("新识别结果", 0.89))
+        assert client.post(url).json()["retry_count"] == 1
+        result = wait_for_recognition(client, url, "completed")
+        assert result["recognized_text"] == "新识别结果"
+        assert not result["needs_review"]
+        materials = client.get(MATERIALS_URL).json()
+        assert next(row for row in materials if row["material_id"] == material)["caption"] == "原始摘要"
+    with TestClient(create_app(db_engine)) as client:
+        assert client.get(url).json()["corrected_text"] == corrected
+        items = client.get(TIMELINE_URL).json()["timeline_items"]
+        note = next(item for item in items if item["note_excerpt"] == corrected)
+        assert note["corrected"] and note["image_url"] == f"/files/{material}"
+        clues = client.get(LIST_URL).json()
+        clue = next(clue for clue in clues if clue["id"].startswith("recognition-"))
+        evidence, = client.get(f"/api/review-clues/{clue['id']}").json()["evidence"]
+        assert evidence["text"] == corrected and evidence["image_url"] == note["image_url"]
+
+
+def test_ocr_failure_accepts_manual_text(client, db_engine, monkeypatch):
+    import_sample(db_engine)
+    monkeypatch.delenv("REVIEW_AZURE_OCR_ENDPOINT", raising=False)
+    monkeypatch.delenv("REVIEW_AZURE_OCR_KEY", raising=False)
+    monkeypatch.setenv("REVIEW_TESSERACT", "missing-review-tesseract-program")
+    upload = client.post(MATERIALS_URL, data={"type": "note"},
+                         files={"file": ("notes.webp", b"RIFF\x00\x00\x00\x00WEBP", "image/webp")})
+    assert upload.status_code == 201
+    url = f"/api/materials/{upload.json()['material_id']}/ocr"
+    failed = wait_for_recognition(client, url, "failed")
+    assert failed["error"]["code"] == "ENGINE_UNAVAILABLE"
+    assert failed["needs_review"] and failed["recognized_text"] is None
+    response = client.patch(url, json={"corrected_text": "人工补录"})
+    assert response.status_code == 200 and response.json()["status"] == "failed"
+    assert client.get(url).json()["corrected_text"] == "人工补录"
+
+
+def test_video_cancel_retry_and_timeline(client, db_engine, monkeypatch):
+    import_sample(db_engine)
+    running = Event()
+    attempts = 0
+
+    def transcribe(url, check, progress):
+        nonlocal attempts
+        attempts += 1
+        progress(55)
+        if attempts == 1:
+            running.set()
+            deadline = monotonic() + 3
+            while monotonic() < deadline:
+                check()
+                sleep(0.025)
+        if attempts == 2:
+            raise extractor.RecognitionError("TASK_TIMEOUT", "读取视频地址超时，请重试。")
+        return [RecognitionSegment(start_time=12, end_time=16, text="二叉树的遍历", confidence=0.52)]
+
+    monkeypatch.setattr(extractor, "transcribe_video", transcribe)
+    created = client.post(MEDIA_LINKS_URL, json={
+        "kind": "video", "url": "https://example.com/lecture.m3u8", "title": "录播",
+    })
+    link = created.json()
+    start = f"/api/media-links/{link['id']}/transcribe"
+    status = f"/api/media-links/{link['id']}/transcript"
+    assert client.get(status).json()["code"] == "TRANSCRIPT_NOT_STARTED"
+    initial = client.post(start)
+    assert initial.status_code == 202
+    assert running.wait(5)
+    assert client.post(start).json()["task_id"] == initial.json()["task_id"]
+    cancelled = client.delete(start).json()
+    assert cancelled["error"]["code"] == "TASK_CANCELLED"
+    assert client.post(start).json()["retry_count"] == 1
+    timed_out = wait_for_recognition(client, status, "failed")
+    assert timed_out["needs_review"] and timed_out["error"]["code"] == "TASK_TIMEOUT"
+    assert client.post(start).json()["retry_count"] == 2
+    result = wait_for_recognition(client, status, "completed")
+    assert result["progress"] == 100 and result["needs_review"]
+    segment, = result["segments"]
+    assert segment["start_time"] == 12 and segment["end_time"] == 16
+    assert client.post(start).json()["segments"] == [segment]
+    assert client.delete(start).status_code == 409
+    items = client.get(TIMELINE_URL).json()["timeline_items"]
+    item = next(item for item in items if item.get("media_link_id") == link["id"])
+    assert item["video_url"] == link["url"] and item["needs_review"]
+    clues = client.get(LIST_URL).json()
+    clue = next(clue for clue in clues if clue["id"].startswith("recognition-"))
+    evidence, = client.get(f"/api/review-clues/{clue['id']}").json()["evidence"]
+    assert evidence["video_url"] == link["url"] and evidence["confidence"] == 0.52
+
+
+def test_hls_download_localizes_playlist(tmp_path, monkeypatch):
+    payloads = {
+        "https://example.com/lecture.m3u8": b'#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=20000\nvideo/track.m3u8\n',
+        "https://example.com/video/track.m3u8": (
+            b'#EXTM3U\n#EXT-X-TARGETDURATION:5\n#EXTINF:5,\nlecture.ts\n#EXT-X-ENDLIST\n'
+        ),
+        "https://example.com/video/lecture.ts": b"segment",
+    }
+
+    def fetch(self, url, destination, limit):
+        destination.write_bytes(payloads[url])
+        return url, ""
+
+    monkeypatch.setattr(video_source.VideoDownload, "fetch", fetch)
+    path, demuxer = video_source.download_video(
+        "https://example.com/lecture.m3u8", tmp_path, monotonic() + 1, lambda: None,
+    )
+    playlist = path.read_text(encoding="utf-8")
+    assert demuxer == "hls"
+    assert "http" not in playlist and "lecture.ts" not in playlist
+    part, = tmp_path.glob("part-*.ts")
+    assert part.name in playlist and part.read_bytes() == b"segment"
+
+
+def test_transcription_blocks_nonpublic_media(tmp_path):
+    download = video_source.VideoDownload(monotonic() + 1, lambda: None)
+    with pytest.raises(extractor.RecognitionError) as error:
+        download.fetch("http://127.0.0.1/lesson.mp4", tmp_path / "source.mp4", 100)
+    assert error.value.code == "MEDIA_URL_BLOCKED"
+
+
+@pytest.mark.parametrize(
+    "filename,header,demuxer",
+    [("lecture.mp4", b"\x00\x00\x00\x18ftypisom", "mov"), ("lecture.webm", b"\x1a\x45\xdf\xa3", "matroska")],
+)
+def test_direct_media_formats(tmp_path, monkeypatch, filename, header, demuxer):
+    def fetch(self, url, destination, limit):
+        destination.write_bytes(header)
+        return url, ""
+
+    monkeypatch.setattr(video_source.VideoDownload, "fetch", fetch)
+    path, detected = video_source.download_video(
+        f"https://example.com/{filename}", tmp_path, monotonic() + 1, lambda: None,
+    )
+    assert detected == demuxer and path.read_bytes() == header
 
 
 @pytest.mark.parametrize(

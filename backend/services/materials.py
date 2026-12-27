@@ -10,7 +10,7 @@ from fastapi import HTTPException, UploadFile
 from sqlmodel import Session
 
 from ..database import DATABASE_PATH
-from ..models import Material, Note
+from ..models import Material, Note, OCRResult
 from ..models.schemas import MaterialCreate, MaterialResponse, MaterialStatus, MaterialType, NoteCreate
 
 UPLOAD_DIR = DATABASE_PATH.parent / "uploads"
@@ -154,6 +154,9 @@ def save_material(
         with output:
             copyfileobj(file, output, length=CHUNK_SIZE)
         db.add(material)
+        if is_note_image:
+            db.flush()
+            db.add(OCRResult(id=f"ocr-{uuid4().hex}", material_id=material_id))
         if is_note_image and caption and caption.strip():
             db.add(Note.model_validate(NoteCreate(
                 id=f"note-{uuid4().hex}",

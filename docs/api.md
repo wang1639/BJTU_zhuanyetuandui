@@ -365,6 +365,25 @@
 
 读取本机保存的材料文件，用于 PDF 内嵌预览、图片笔记预览和材料文件打开。支持字节范围读取，成功返回 200 或 206。材料不存在或文件不可用时返回 404，范围请求格式错误返回 400，范围超出文件时返回 416 并附带 `Content-Range`。
 
+## 15. 第五阶段识别接口
+
+| 方法及路径 | 操作 |
+| --- | --- |
+| `POST /api/materials/{material_id}/ocr` | 创建或重新识别 OCR 任务，返回 202。图片上传成功时也会自动创建任务。 |
+| `GET /api/materials/{material_id}/ocr` | 查询图片 OCR 状态和结果。旧图片在首次创建任务前返回 `OCR_NOT_STARTED`（404）。 |
+| `PATCH /api/materials/{material_id}/ocr` | 采用或校正文字，提交如 `{"corrected_text":"后序遍历先访问左右子树。"}`，返回更新结果。 |
+| `POST /api/media-links/{link_id}/transcribe` | 创建或重试视频转写任务，返回 202。处理中或已完成时返回当前任务，避免重复写入转写。 |
+| `GET /api/media-links/{link_id}/transcript` | 查询视频任务和已保存的分片。任务尚未创建时返回 `TRANSCRIPT_NOT_STARTED`（404）。 |
+| `DELETE /api/media-links/{link_id}/transcribe` | 取消待处理或处理中的任务，返回更新后的任务。已完成时返回 `TASK_ALREADY_COMPLETED`（409）。 |
+
+任务字段包括 `task_id`、`status`（`pending`、`processing`、`completed`、`failed`）、`progress`（0–100）、`retry_count`、`updated_at`（Unix 秒）、`error`（空或统一错误对象）与 `needs_review`。取消、超时分别使用 `TASK_CANCELLED` 和 `TASK_TIMEOUT`，状态为 `failed`。失败和低置信度可通过 `needs_review` 显示“需人工核对”。可以对失败任务再次 POST。正在处理的任务重复 POST 返回同一个任务状态。
+
+OCR 还返回 `material_id`、`image_url`、`recognized_text`、`corrected_text`、`confidence`（0–1 或空）。展示时优先使用人工校正文本。重新识别保留此前文字和人工校正。校正可在 OCR 失败时提交，适用于手工补录；失败状态仍保留。非图片材料返回 `OCR_UNSUPPORTED_MATERIAL`（415）。
+
+视频还返回 `link_id`、`video_url`、`confidence` 和 `segments`。分片包括 `id`、`material_id`、`start_time`、`end_time`、`text`、`confidence` 和 `needs_review`，时间统一为秒。支持公开的 MP4、WebM 和未加密 HLS 点播。需要登录、含加密内容或不可访问的链接会报告可读错误，外链仍可在资源区打开。转写 URL 的网络请求及重定向只访问公网 HTTP(S)，不发送账户凭据、Cookie 或身份头。
+
+时间轴和线索证据可带识别来源字段。OCR 笔记带 `material_id`、`image_url`、`confidence`、`needs_review`、`corrected`，视频转写带 `media_link_id`、`video_url`、`confidence`、`needs_review`。识别结果中匹配课次知识点名称的文本可生成“建议复核”线索。
+
 ## 统一错误响应
 
 所有错误沿用以下对象格式。按 `code` 分支，`detail` 用于直接展示。
@@ -382,10 +401,15 @@
 | 404 | `SESSION_NOT_FOUND` | 路径中的课次不存在 |
 | 404 | `CLUE_NOT_FOUND` | 路径中的线索无法找到或未发布 |
 | 404 | `FILE_NOT_FOUND` | 材料文件不存在或不可读取 |
+| 404 | `MATERIAL_NOT_FOUND` | 图片材料不存在 |
+| 404 | `MEDIA_LINK_NOT_FOUND` | 视频链接不存在 |
+| 404 | `OCR_NOT_STARTED` / `TRANSCRIPT_NOT_STARTED` | 识别任务尚未创建 |
+| 409 | `TASK_ALREADY_COMPLETED` | 视频转写已完成，无法取消 |
 | 404 | `NOT_FOUND` | 请求路径不存在 |
 | 405 | `METHOD_NOT_ALLOWED` | 路径不支持该请求方法 |
 | 413 | `FILE_TOO_LARGE` | 单文件超过大小限制 |
 | 415 | `UNSUPPORTED_FILE_TYPE` | 文件格式与材料类型不匹配或格式不受支持 |
+| 415 | `OCR_UNSUPPORTED_MATERIAL` | 材料类型不支持 OCR |
 | 416 | `RANGE_NOT_SATISFIABLE` | 请求的字节范围超出文件 |
 | 422 | `VALIDATION_ERROR` | 入参缺失、ID 格式错误、枚举非法或请求体校验失败 |
 | 500 | `INTERNAL_ERROR` | 服务端处理失败 |

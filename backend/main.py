@@ -1,6 +1,8 @@
 import logging
+from asyncio import to_thread
 from collections.abc import AsyncIterator, Iterator, Mapping
 from contextlib import asynccontextmanager
+from threading import Event, Thread
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -9,10 +11,11 @@ from sqlalchemy import Engine
 from sqlmodel import Session
 from starlette.exceptions import HTTPException
 
-from .api import courses, files, knowledge_points, media_links, review_clues, sessions
+from .api import courses, files, knowledge_points, media_links, recognition, review_clues, sessions
 from .api.openapi import json_example
 from .database import engine, get_session, init_db
 from .models.schemas import ErrorResponse
+from .services.recognition import worker_loop
 
 logger = logging.getLogger(__name__)
 
@@ -55,9 +58,14 @@ def create_app(db_engine: Engine = engine) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         init_db(db_engine)
+        stop = Event()
+        worker = Thread(target=worker_loop, args=(db_engine, stop), name="recognition", daemon=True)
+        worker.start()
         try:
             yield
         finally:
+            stop.set()
+            await to_thread(worker.join, 10)
             db_engine.dispose()
 
     app = FastAPI(
@@ -85,7 +93,7 @@ def create_app(db_engine: Engine = engine) -> FastAPI:
     app.add_exception_handler(HTTPException, handle_http_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
     app.add_exception_handler(Exception, handle_internal_error)
-    for module in (courses, sessions, review_clues, knowledge_points, media_links):
+    for module in (courses, sessions, review_clues, knowledge_points, media_links, recognition):
         app.include_router(module.router, prefix="/api")
     app.include_router(files.router)
     return app

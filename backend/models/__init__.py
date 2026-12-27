@@ -6,11 +6,14 @@ from .tables import (
     KnowledgePoint,
     Material,
     MediaLink,
+    MediaProcessingTask,
     Note,
+    OCRResult,
     ReviewAction,
     ReviewClue,
     Slide,
     TranscriptSegment,
+    VideoSegmentSource,
 )
 
 __all__ = [
@@ -20,10 +23,13 @@ __all__ = [
     "KnowledgePoint",
     "Material",
     "MediaLink",
+    "MediaProcessingTask",
     "Note",
+    "OCRResult",
     "ReviewAction",
     "ReviewClue",
     "Slide",
     "TranscriptSegment",
+    "VideoSegmentSource",
     "schemas",
 ]

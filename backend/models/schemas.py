@@ -41,6 +41,13 @@ class MediaLinkKind(StrEnum):
     video = "video"
 
 
+class TaskStatus(StrEnum):
+    pending = "pending"
+    processing = "processing"
+    completed = "completed"
+    failed = "failed"
+
+
 ResourceId = Annotated[str, StringConstraints(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 MediaUrl = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2048, pattern=r"^https?://")]
@@ -164,8 +171,11 @@ class MediaLinkUpdate(Schema):
     def validate_media_url(cls, value: str) -> str:
         if "\\" in value or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in value):
             raise ValueError("视频链接含有无效字符")
-        if not urlsplit(value).hostname:
+        parsed = urlsplit(value)
+        if not parsed.hostname:
             raise ValueError("视频链接须包含有效主机名")
+        if parsed.username is not None or parsed.password is not None:
+            raise ValueError("视频链接不得包含登录凭据")
         http_url_adapter.validate_python(value)
         # 保留用户提交的 URL，避免改变带签名链接的路径和查询参数。
         return value
@@ -189,6 +199,17 @@ class TranscriptSegmentCreate(TranscriptSegmentUpdate, Record):
 
 class TranscriptSegmentResponse(TranscriptSegmentCreate):
     pass
+
+
+class RecognitionSegment(TranscriptSegmentUpdate):
+    start_time: Seconds
+    end_time: Seconds
+    confidence: Confidence | None = None
+
+
+class VideoTranscriptSegment(RecognitionSegment, Record):
+    material_id: ResourceId
+    needs_review: bool
 
 
 class SlideUpdate(Schema):
@@ -318,6 +339,10 @@ class TranscriptEvidence(TimeRange):
     start_time: Seconds | None
     end_time: Seconds | None
     text: Text
+    media_link_id: ResourceId | None = None
+    video_url: MediaUrl | None = None
+    confidence: Confidence | None = None
+    needs_review: bool = False
 
 
 class SlideEvidence(Schema):
@@ -329,6 +354,11 @@ class SlideEvidence(Schema):
 class NoteEvidence(Schema):
     type: Literal[EvidenceType.note]
     text: Text
+    material_id: ResourceId | None = None
+    image_url: Text | None = None
+    confidence: Confidence | None = None
+    needs_review: bool = False
+    corrected: bool = False
 
 
 class QuestionMarkEvidence(Schema):
@@ -377,6 +407,13 @@ class TimelineItem(TimeRange):
     note_excerpt: Text | None
     question_mark: Text | None
     knowledge_point_ids: list[ResourceId]
+    material_id: ResourceId | None = None
+    image_url: Text | None = None
+    media_link_id: ResourceId | None = None
+    video_url: MediaUrl | None = None
+    confidence: Confidence | None = None
+    needs_review: bool = False
+    corrected: bool = False
 
     @model_validator(mode="after")
     def validate_slide(self) -> Self:
@@ -392,3 +429,31 @@ class TimelineResponse(Schema):
 class ErrorResponse(Schema):
     detail: Text
     code: Text
+
+
+class TaskResponse(Schema):
+    task_id: ResourceId
+    status: TaskStatus
+    progress: Annotated[int, SchemaField(ge=0, le=100)]
+    retry_count: Count
+    updated_at: Count
+    error: ErrorResponse | None
+    needs_review: bool
+    confidence: Confidence | None
+
+
+class OCRResponse(TaskResponse):
+    material_id: ResourceId
+    image_url: Text | None
+    recognized_text: Text | None
+    corrected_text: Text | None
+
+
+class OCRCorrection(Schema):
+    corrected_text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50_000)]
+
+
+class VideoTranscriptResponse(TaskResponse):
+    link_id: ResourceId
+    video_url: MediaUrl
+    segments: list[VideoTranscriptSegment]

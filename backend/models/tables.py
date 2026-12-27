@@ -1,8 +1,12 @@
-from sqlalchemy import CheckConstraint, UniqueConstraint
+from time import time
+
+from sqlalchemy import CheckConstraint, Enum as DatabaseEnum, UniqueConstraint
+from sqlmodel import Field
 
 from .schemas import (
     ClassSessionCreate,
     ClueEvidenceCreate,
+    Confidence,
     CourseCreate,
     KnowledgePointCreate,
     MaterialCreate,
@@ -10,8 +14,11 @@ from .schemas import (
     NoteCreate,
     ReviewActionCreate,
     ReviewClueCreate,
+    Record,
+    ResourceId,
     SlideCreate,
     TranscriptSegmentCreate,
+    TaskStatus,
 )
 
 
@@ -97,3 +104,40 @@ class ReviewAction(ReviewActionCreate, table=True):
             name="ck_action_modified_text",
         ),
     )
+
+
+class RecognitionTask(Record):
+    status: TaskStatus = Field(
+        default=TaskStatus.pending, index=True,
+        sa_type=DatabaseEnum(TaskStatus, native_enum=False, create_constraint=True),
+    )
+    progress: int = 0
+    updated_at: int = Field(default_factory=lambda: int(time()))
+    retry_count: int = 0
+    error_code: str | None = None
+    error_detail: str | None = None
+    confidence: Confidence | None = None
+
+
+class OCRResult(RecognitionTask, table=True):
+    __tablename__ = "ocr_result"
+
+    material_id: ResourceId = Field(foreign_key="material.id", unique=True)
+    note_id: ResourceId | None = Field(default=None, foreign_key="note.id", unique=True)
+    recognized_text: str | None = None
+    corrected_text: str | None = None
+
+
+class MediaProcessingTask(RecognitionTask, table=True):
+    __tablename__ = "media_processing_task"
+
+    link_id: ResourceId = Field(foreign_key="media_link.id", unique=True)
+
+
+class VideoSegmentSource(Record, table=True):
+    __tablename__ = "video_segment_source"
+
+    # ID 与转写片段 ID 一一对应。
+    id: ResourceId = Field(primary_key=True, foreign_key="transcript_segment.id")
+    link_id: ResourceId = Field(foreign_key="media_link.id", index=True)
+    confidence: Confidence | None = None

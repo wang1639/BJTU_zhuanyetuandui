@@ -55,6 +55,7 @@ def list_session_review_clues(
 
 @router.get(
     "/review-clues/{clue_id}",
+    response_model_exclude_unset=True,
     summary="查询复习线索详情",
     description="返回线索、已保存的作答文本及可用证据。证据时间以秒为单位，课件页码从 1 开始。",
     responses={
@@ -83,6 +84,7 @@ def get_review_clue(clue_id: ClueIdPath, db: DatabaseSession) -> ReviewClueRespo
 
 @router.patch(
     "/review-clues/{clue_id}",
+    response_model_exclude_unset=True,
     summary="保存复盘状态和作答",
     description="省略的可选文本沿用已有内容，显式传 null 可清除。修改状态时须提交非空修改文本。",
     responses={404: not_found("线索不存在或未发布", "CLUE_NOT_FOUND")},

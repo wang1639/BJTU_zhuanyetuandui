@@ -2,8 +2,12 @@ from collections import defaultdict
 
 from sqlmodel import Session, select
 
-from ..models import ClassSession, ClueEvidence, KnowledgePoint, Material, Note, ReviewClue, Slide, TranscriptSegment
+from ..models import (
+    ClassSession, ClueEvidence, KnowledgePoint, Material, MediaLink, Note, OCRResult,
+    ReviewClue, Slide, TranscriptSegment, VideoSegmentSource,
+)
 from ..models.schemas import EvidenceType, MaterialStatus, MaterialType, TimelineItem, TimelineResponse
+from .review_clues import image_source, video_source
 
 
 def build_timeline(db: Session, class_session: ClassSession) -> TimelineResponse:
@@ -24,8 +28,10 @@ def build_timeline(db: Session, class_session: ClassSession) -> TimelineResponse
         Material.status == MaterialStatus.completed,
     )
     transcripts = (
-        select(TranscriptSegment)
-        .join(Material)
+        select(TranscriptSegment, VideoSegmentSource, MediaLink)
+        .join(Material, Material.id == TranscriptSegment.material_id)
+        .outerjoin(VideoSegmentSource, VideoSegmentSource.id == TranscriptSegment.id)
+        .outerjoin(MediaLink, MediaLink.id == VideoSegmentSource.link_id)
         .where(*ready_material, Material.type == MaterialType.transcript)
         .order_by(TranscriptSegment.id)
     )
@@ -36,8 +42,9 @@ def build_timeline(db: Session, class_session: ClassSession) -> TimelineResponse
         .order_by(Slide.material_id, Slide.page, Slide.id)
     )
     notes = (
-        select(Note)
-        .join(Material)
+        select(Note, Material, OCRResult)
+        .join(Material, Material.id == Note.material_id)
+        .outerjoin(OCRResult, OCRResult.note_id == Note.id)
         .where(*ready_material, Material.type == MaterialType.note, Note.text.is_not(None))
         .order_by(Note.id)
     )
@@ -52,8 +59,9 @@ def build_timeline(db: Session, class_session: ClassSession) -> TimelineResponse
             note_excerpt=None,
             question_mark=None,
             knowledge_point_ids=sorted(point_ids[EvidenceType.transcript, segment.id]),
+            **(video_source(source, link) if source and link else {}),
         )
-        for segment in db.exec(transcripts)
+        for segment, source, link in db.exec(transcripts)
     ]
     items.extend(
         TimelineItem(
@@ -68,7 +76,7 @@ def build_timeline(db: Session, class_session: ClassSession) -> TimelineResponse
         )
         for slide in db.exec(slides)
     )
-    for note in db.exec(notes):
+    for note, material, ocr in db.exec(notes):
         evidence_type = EvidenceType.question_mark if note.is_question_mark else EvidenceType.note
         items.append(
             TimelineItem(
@@ -80,6 +88,7 @@ def build_timeline(db: Session, class_session: ClassSession) -> TimelineResponse
                 note_excerpt=None if note.is_question_mark else note.text,
                 question_mark=note.text if note.is_question_mark else None,
                 knowledge_point_ids=sorted(point_ids[evidence_type, note.id]),
+                **(image_source(material, ocr) if ocr else {}),
             )
         )
 

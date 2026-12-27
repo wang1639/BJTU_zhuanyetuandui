@@ -5,7 +5,7 @@ from sqlmodel import Session, select
 from starlette.datastructures import UploadFile as FormUploadFile
 
 from ..database import get_session
-from ..models import ClassSession, Material, Note
+from ..models import ClassSession, Material, Note, OCRResult
 from ..models.schemas import (
     ErrorResponse,
     MaterialListItem,
@@ -78,7 +78,9 @@ def list_session_materials(session_id: ResourceId, db: DatabaseSession) -> list[
         caption = None
         if material.type == MaterialType.note:
             note = db.exec(
-                select(Note).where(Note.material_id == material.id).order_by(Note.id)
+                select(Note).outerjoin(OCRResult, OCRResult.note_id == Note.id)
+                .where(Note.material_id == material.id, OCRResult.id.is_(None))
+                .order_by(Note.id)
             ).first()
             caption = note.text if note else None
         result.append(MaterialListItem(
@@ -94,6 +96,7 @@ def list_session_materials(session_id: ResourceId, db: DatabaseSession) -> list[
 
 @router.get(
     "/{session_id}/timeline",
+    response_model_exclude_unset=True,
     summary="查询课次时间轴",
     description="时间单位为秒，按开始时间升序，无时间的条目排在末尾。课件页码从 1 开始。",
     responses={

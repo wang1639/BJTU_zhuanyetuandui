@@ -17,7 +17,7 @@ Vue 3 + TypeScript 前端，FastAPI + SQLite 后端。系统面向计算机类�
 - 上传进度、格式校验、失败重试、加载 / 空 / 错误状态
 - 真实 service 与 mock service 可切换
 
-课堂录音上传后会等待 ASR 解析，视频通过链接添加。第三阶段的样例使用已整理的转写、课件页、笔记和知识点，生成疑问回顾和笔记补写两条复习线索。录音转写、OCR 和课件解析入口目前仍处于待实现状态。
+图片笔记上传后会自动进入 OCR 队列，视频外链可在后端发起带时间戳的转写。识别结果进入时间轴，可回溯到原始图片或视频。演示课次使用已整理的转写、课件页、笔记和知识点，生成疑问回顾和笔记补写两条复习线索。录音转写和课件解析仍使用原有待处理入口。
 
 ## 启动
 
@@ -33,6 +33,22 @@ python -m venv .venv
 ```
 
 默认数据库为 `data/review.sqlite3`，上传的文件保存在 `data/uploads/`。样例导入和服务启动都会创建缺失的表。只启动服务可从空课程列表开始。运行 `python -m data.seed` 可载入“二叉树的遍历”课次及其两条规则线索。重复导入会保留线索 ID、复盘状态、作答和补写。可通过 `python -m data.seed "样例路径.json"` 导入采用同一 JSON 结构的其他课堂样例，命令失败时会返回非零退出码及错误说明。
+
+#### 配置 OCR 与视频转写
+
+- 本地 OCR 使用 Tesseract，默认语言包为简体中文和英语（`chi_sim+eng`）。将 `tesseract` 加到 PATH，或者用 `REVIEW_TESSERACT` 指定程序路径。用 `REVIEW_TESSERACT_LANG` 指定已安装的语言包。本地识别效果取决于字迹和图片质量。
+- 也可同时设置 `REVIEW_AZURE_OCR_ENDPOINT` 和 `REVIEW_AZURE_OCR_KEY`，使用 Azure Document Intelligence Read 识别手写笔记。启用该配置后，笔记图片会提交到配置的 Azure 服务。
+- 视频转写需要 FFmpeg、本地 CTranslate2 格式 Whisper 模型以及 `faster-whisper`。通过 `REVIEW_FFMPEG` 指定 FFmpeg 路径可覆盖 PATH 中的版本。在启动服务的同一个 PowerShell 中执行：
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install "faster-whisper>=1.1,<2"
+$env:REVIEW_WHISPER_MODEL = "D:\models\faster-whisper-small"
+$env:REVIEW_WHISPER_LANGUAGE = "zh"
+```
+
+在 Swagger 中上传 JPG、JPEG、PNG 或 WEBP 笔记，使用返回的 `material_id` 查询 `GET /api/materials/{material_id}/ocr`，通过同路径 PATCH 提交 `{"corrected_text":"校正后的文字"}`。添加公开 MP4、WebM 或 HLS 点播外链后，使用返回的 `id` 调用 `POST /api/media-links/{link_id}/transcribe`，再查询 `GET /api/media-links/{link_id}/transcript` 与课次时间轴。任务失败后可重新发起。置信度低于 0.75 或置信度缺失时，已识别的内容会标记为“需人工核对”。
+
+同一个数据库一次处理一个识别任务。OCR 最长 120 秒，视频任务最长 60 分钟，下载阶段最多 5 分钟，媒体最多 250 MiB，音轨最多 120 分钟。HLS 支持未加密、带结束标记的普通分片点播。学校平台页面可作为外部打开入口。任务状态与错误码见 [API 契约](docs/api.md)。
 
 #### Swagger 演示
 
@@ -65,7 +81,7 @@ npm run dev
 ## 目录
 
 ```text
-backend/                    FastAPI 接口、模型、服务、解析占位、线索规则
+backend/                    FastAPI 接口、模型、识别任务、解析、线索规则
 data/seed.py                样例导入与线索生成入口
 data/sample/                样例课程 JSON
 tests/                      后端接口测试
