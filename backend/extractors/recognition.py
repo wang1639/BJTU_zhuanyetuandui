@@ -50,6 +50,7 @@ def required_program(name: str, default: str) -> str:
 
 def run_command(
     args: list[str], deadline: float, check: CheckTask, *, error_code: str, error_detail: str,
+    on_tick: Callable[[], None] | None = None,
 ) -> None:
     try:
         process = subprocess.Popen(
@@ -60,6 +61,8 @@ def run_command(
     try:
         while True:
             check()
+            if on_tick is not None:
+                on_tick()
             try:
                 status = process.wait(timeout=min(0.5, remaining(deadline)))
                 break
@@ -181,9 +184,20 @@ def transcribe_video(url: str, check: CheckTask, progress: Progress) -> list[Rec
             raise RecognitionError("NO_AUDIO", "视频音轨为空。")
         progress(55)
         output = workspace / "segments.json"
+        progress_file = workspace / "asr-progress.txt"
+
+        def report_whisper_progress() -> None:
+            try:
+                value = int(progress_file.read_text(encoding="ascii"))
+            except (OSError, ValueError):
+                return
+            if 55 <= value <= 99:
+                progress(value)
+
         run_command(
-            [sys.executable, "-m", "backend.extractors.whisper_worker", model, str(audio), str(output)],
+            [sys.executable, "-m", "backend.extractors.whisper_worker", model, str(audio), str(output), str(progress_file)],
             deadline, check, error_code="ASR_FAILED", error_detail="语音转写失败，请检查 faster-whisper 和本地模型。",
+            on_tick=report_whisper_progress,
         )
         try:
             segments = TypeAdapter(list[RecognitionSegment]).validate_python(json.loads(output.read_text(encoding="utf-8")))
