@@ -1,0 +1,5 @@
+# 可选的本地视频转写依赖。faster-whisper 1.2.x 目前与 PyAV 19 不兼容，固定为 16.1.0。
+faster-whisper>=1.1,<2
+av==16.1.0
+huggingface_hub
+imageio-ffmpeg

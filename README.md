@@ -41,17 +41,26 @@ python -m venv .venv
 
 - 本地 OCR 使用 Tesseract，默认语言包为简体中文和英语（`chi_sim+eng`）。将 `tesseract` 加到 PATH，或者用 `REVIEW_TESSERACT` 指定程序路径。用 `REVIEW_TESSERACT_LANG` 指定已安装的语言包。本地识别效果取决于字迹和图片质量。
 - 也可同时设置 `REVIEW_AZURE_OCR_ENDPOINT` 和 `REVIEW_AZURE_OCR_KEY`，使用 Azure Document Intelligence Read 识别手写笔记。启用该配置后，笔记图片会提交到配置的 Azure 服务。
-- 视频转写需要 FFmpeg、本地 CTranslate2 格式 Whisper 模型以及 `faster-whisper`。通过 `REVIEW_FFMPEG` 指定 FFmpeg 路径可覆盖 PATH 中的版本。在启动服务的同一个 PowerShell 中执行：
+- 视频转写需要 FFmpeg、本地 CTranslate2 格式 Whisper 模型以及 `faster-whisper`。仓库提供 `requirements-recognition.txt`；其中暂时固定 `av==16.1.0`，因为 `faster-whisper 1.2.x` 与 PyAV 19 的接口不兼容。通过 `REVIEW_FFMPEG` 指定 FFmpeg 路径可覆盖 PATH 中的版本；没有系统 FFmpeg 时，也可用 `pip install imageio-ffmpeg` 并将环境变量指向 `imageio_ffmpeg.get_ffmpeg_exe()`。在启动服务的同一个 PowerShell 中执行：
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install "faster-whisper>=1.1,<2"
+.\.venv\Scripts\python.exe -m pip install -r requirements-recognition.txt
+
+# 下载本地 CTranslate2 格式模型；下载较慢时可先设置 $env:HF_ENDPOINT = "https://hf-mirror.com"
+$env:HF_ENDPOINT = "https://hf-mirror.com"
+.\.venv\Scripts\python.exe -c "from huggingface_hub import snapshot_download; snapshot_download('Systran/faster-whisper-small', local_dir=r'D:\models\faster-whisper-small')"
+
+$env:REVIEW_FFMPEG = "D:\tools\ffmpeg.exe"
 $env:REVIEW_WHISPER_MODEL = "D:\models\faster-whisper-small"
 $env:REVIEW_WHISPER_LANGUAGE = "zh"
+
+# 默认单个媒体最多 250 MiB；较长的高清回放可按需放宽到 2 GiB
+$env:REVIEW_MAX_VIDEO_BYTES = "2147483648"
 ```
 
 在 Swagger 中上传 JPG、JPEG、PNG 或 WEBP 笔记，使用返回的 `material_id` 查询 `GET /api/materials/{material_id}/ocr`，通过同路径 PATCH 提交 `{"corrected_text":"校正后的文字"}`。添加公开 MP4、WebM 或 HLS 点播外链后，使用返回的 `id` 调用 `POST /api/media-links/{link_id}/transcribe`，再查询 `GET /api/media-links/{link_id}/transcript` 与课次时间轴。任务失败后可重新发起。置信度低于 0.75 或置信度缺失时，已识别的内容会标记为“需人工核对”。
 
-同一个数据库一次处理一个识别任务。OCR 最长 120 秒，视频任务最长 60 分钟，下载阶段最多 5 分钟，媒体最多 250 MiB，音轨最多 120 分钟。HLS 支持未加密、带结束标记的普通分片点播。学校平台页面可作为外部打开入口。任务状态与错误码见 [API 契约](docs/api.md)。
+同一个数据库一次处理一个识别任务。OCR 最长 120 秒，视频任务最长 60 分钟，下载阶段最多 5 分钟，默认媒体最多 250 MiB（可用 `REVIEW_MAX_VIDEO_BYTES` 放宽），音轨最多 120 分钟。HLS 支持未加密、带结束标记的普通分片点播。学校平台页面可作为外部打开入口。任务状态与错误码见 [API 契约](docs/api.md)。
 
 #### Swagger 演示
 

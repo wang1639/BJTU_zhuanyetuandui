@@ -1,6 +1,7 @@
 import http.client
 import ipaddress
 import math
+import os
 import re
 import socket
 import ssl
@@ -9,7 +10,8 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 from .recognition import CheckTask, MAX_VIDEO_SECONDS, RecognitionError, remaining
 
-MAX_DOWNLOAD_BYTES = 250 * 1024 * 1024
+# 默认限制仍为 250 MiB；可通过 REVIEW_MAX_VIDEO_BYTES 为较长课次显式放宽。
+MAX_DOWNLOAD_BYTES = int(os.getenv("REVIEW_MAX_VIDEO_BYTES", str(250 * 1024 * 1024)))
 MAX_PLAYLIST_BYTES = 1024 * 1024
 MAX_RESOURCES = 2000
 MAX_REDIRECTS = 5
@@ -84,7 +86,7 @@ class VideoDownload:
                                 raise RecognitionError("MEDIA_PAGE_ONLY", "该链接返回了网页，请在外部打开或提供公开视频地址。")
                             if mime in {"application/vnd.apple.mpegurl", "application/x-mpegurl", "audio/mpegurl"}:
                                 limit = min(limit, MAX_PLAYLIST_BYTES)
-                            self.consume(response, destination, limit, transport)
+                            self.consume(response, destination, limit)
                             return url, mime
                     finally:
                         transport.close()
@@ -94,7 +96,7 @@ class VideoDownload:
                 raise RecognitionError("MEDIA_UNREACHABLE", "视频地址无法连接或响应无效。") from None
         raise RecognitionError("MEDIA_UNREACHABLE", "视频地址重定向次数过多。")
 
-    def consume(self, response: http.client.HTTPResponse, destination: Path, limit: int, transport: socket.socket) -> None:
+    def consume(self, response: http.client.HTTPResponse, destination: Path, limit: int) -> None:
         length = response.getheader("Content-Length")
         limit = min(limit, MAX_DOWNLOAD_BYTES - self.downloaded)
         if length and int(length) > limit:
@@ -102,7 +104,6 @@ class VideoDownload:
         received = 0
         with destination.open("wb") as target:
             while True:
-                transport.settimeout(self.timeout())
                 block = response.read1(min(65536, limit - received + 1))
                 if not block:
                     break
