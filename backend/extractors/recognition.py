@@ -190,7 +190,10 @@ def transcribe_video(url: str, check: CheckTask, progress: Progress) -> list[Rec
         except (OSError, ValueError):
             raise RecognitionError("ASR_FAILED", "语音识别返回了无效的分片。") from None
         if not segments:
-            raise RecognitionError("ASR_NO_SPEECH", "未识别到可用的课堂语音。")
+            raise RecognitionError(
+                "ASR_NO_SPEECH",
+                "该视频音轨中没有检测到清晰语音，可能是录制时麦克风未收音。请更换有清晰讲解的视频后重试。",
+            )
         if any(segment.end_time > duration + 0.1 for segment in segments):
             raise RecognitionError("ASR_FAILED", "识别分片超出音轨长度。")
         return sorted(segments, key=lambda segment: (segment.start_time, segment.end_time))
