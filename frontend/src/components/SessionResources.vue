@@ -23,6 +23,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'start-ocr': [materialId: string]
+  'delete-material': [material: MaterialItem]
   'start-transcription': [linkId: string]
   'cancel-transcription': [linkId: string]
   'ocr-updated': [task: OcrTask]
@@ -64,6 +65,12 @@ function openTranscript(link: MediaLink): void {
 
 function handleOcrUpdated(task: OcrTask): void {
   emit('ocr-updated', task)
+}
+
+function confirmDeleteMaterial(material: MaterialItem): void {
+  if (window.confirm(`确定删除「${material.filename}」吗？相关识别结果、时间轴内容和证据也会一起移除。`)) {
+    emit('delete-material', material)
+  }
 }
 
 function retrySelectedOcr(): void {
@@ -159,15 +166,24 @@ function mediaBadge(): string {
                 <p v-if="material.caption" class="resource-caption">{{ material.caption }}</p>
               </div>
 
-              <a
-                v-if="material.file_url && !isImageNote(material)"
-                class="text-button resource-open"
-                :href="material.file_url"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                查看
-              </a>
+              <div class="resource-actions">
+                <a
+                  v-if="material.file_url && !isImageNote(material)"
+                  class="text-button resource-open"
+                  :href="material.file_url"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  查看
+                </a>
+                <button
+                  type="button"
+                  class="text-button resource-delete"
+                  @click="confirmDeleteMaterial(material)"
+                >
+                  删除
+                </button>
+              </div>
             </div>
 
             <div v-if="isImageNote(material)" class="recognition-bar">

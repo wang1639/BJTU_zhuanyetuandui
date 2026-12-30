@@ -197,6 +197,11 @@ export const apiClient = {
   listMaterials: (sessionId: string) =>
     request<MaterialItem[]>(`/sessions/${encodeId(sessionId)}/materials`),
 
+  deleteMaterial: (sessionId: string, materialId: string) =>
+    request<void>(`/sessions/${encodeId(sessionId)}/materials/${encodeId(materialId)}`, {
+      method: 'DELETE',
+    }),
+
   listMediaLinks: (sessionId: string) =>
     request<MediaLink[]>(`/sessions/${encodeId(sessionId)}/media-links`),
 

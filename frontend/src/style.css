@@ -1320,6 +1320,22 @@ input:focus-visible {
   margin-left: auto;
 }
 
+.resource-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.resource-actions .resource-open {
+  margin-left: 0;
+}
+
+.resource-delete {
+  color: var(--danger);
+}
+
 .media-list {
   display: grid;
   gap: 8px;

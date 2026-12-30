@@ -800,3 +800,77 @@ def test_text_note_upload_creates_missing_knowledge_point_clue(client, db_engine
     detail = client.get(f"/api/review-clues/{gap['id']}").json()
     assert detail["evidence"][0]["type"] == "transcript"
     assert "后序遍历" in detail["evidence"][0]["text"]
+
+
+def test_delete_text_note_removes_file_and_material_but_keeps_gap_clue(client, db_engine, upload_dir):
+    from backend.models import KnowledgePoint, Note
+
+    import_sample(db_engine)
+    with Session(db_engine) as db:
+        db.add(KnowledgePoint(id="kp-test-delete", course_id=COURSE_ID, name="后序遍历"))
+        db.commit()
+    upload = client.post(
+        MATERIALS_URL,
+        data={"type": "note"},
+        files={"file": ("to-delete.txt", "先序遍历先访问根结点。".encode("utf-8"), "text/plain")},
+    )
+    material_id = upload.json()["material_id"]
+    clue = next(item for item in client.get(LIST_URL).json() if item["id"].startswith("gap-"))
+    assert (upload_dir / f"{material_id}.txt").exists()
+
+    response = client.delete(f"{MATERIALS_URL}/{material_id}")
+    assert response.status_code == 204
+    assert response.content == b""
+    assert all(row["material_id"] != material_id for row in client.get(MATERIALS_URL).json())
+    assert not (upload_dir / f"{material_id}.txt").exists()
+    with Session(db_engine) as db:
+        assert db.exec(select(Note).where(Note.material_id == material_id)).first() is None
+    assert any(row["id"] == clue["id"] for row in client.get(LIST_URL).json())
+
+
+def test_delete_ocr_note_removes_recognition_clue_and_file(db_engine, upload_dir, monkeypatch):
+    image = b"\x89PNG\r\n\x1a\n" + b"test-image"
+    monkeypatch.setattr(extractor, "recognize_image", lambda path, check: ("二叉树的遍历 初稿", 0.41))
+    with TestClient(create_app(db_engine)) as test_client:
+        import_sample(db_engine)
+        upload = test_client.post(
+            MATERIALS_URL,
+            data={"type": "note"},
+            files={"file": ("recognize-me.png", image, "image/png")},
+        )
+        material_id = upload.json()["material_id"]
+        wait_for_recognition(test_client, f"/api/materials/{material_id}/ocr", "completed")
+        recognition_ids = {
+            item["id"] for item in test_client.get(LIST_URL).json()
+            if item["id"].startswith("recognition-")
+        }
+        assert recognition_ids
+        assert (upload_dir / f"{material_id}.png").exists()
+
+        response = test_client.delete(f"{MATERIALS_URL}/{material_id}")
+        assert response.status_code == 204
+        assert not (upload_dir / f"{material_id}.png").exists()
+        remaining_ids = {item["id"] for item in test_client.get(LIST_URL).json()}
+        assert not (recognition_ids & remaining_ids)
+
+
+def test_delete_pdf_removes_slide_and_timeline(client, db_engine, upload_dir):
+    import_sample(db_engine)
+    upload = client.post(
+        MATERIALS_URL,
+        data={"type": "slide"},
+        files={"file": ("to-delete.pdf", make_single_page_text_pdf("Operating Systems"), "application/pdf")},
+    )
+    material_id = upload.json()["material_id"]
+    with Session(db_engine) as db:
+        slide = db.exec(select(Slide).where(Slide.material_id == material_id)).one()
+    assert any(row["slide_id"] == slide.id for row in client.get(TIMELINE_URL).json()["timeline_items"])
+    assert (upload_dir / f"{material_id}.pdf").exists()
+
+    assert client.delete(f"{MATERIALS_URL}/{material_id}").status_code == 204
+    assert not (upload_dir / f"{material_id}.pdf").exists()
+    with Session(db_engine) as db:
+        assert db.exec(select(Slide).where(Slide.material_id == material_id)).all() == []
+    assert all(
+        row["slide_id"] != slide.id for row in client.get(TIMELINE_URL).json()["timeline_items"]
+    )

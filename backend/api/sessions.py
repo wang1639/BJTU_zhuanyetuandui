@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
 from sqlmodel import Session, select
 from starlette.datastructures import UploadFile as FormUploadFile
 
@@ -14,7 +14,7 @@ from ..models.schemas import (
     ResourceId,
     TimelineResponse,
 )
-from ..services.materials import material_file_url, save_material
+from ..services.materials import delete_material, material_file_url, save_material
 from ..services.timeline import build_timeline
 from .openapi import KNOWLEDGE_POINT_ID, SessionIdPath, json_example, not_found
 
@@ -92,6 +92,24 @@ def list_session_materials(session_id: ResourceId, db: DatabaseSession) -> list[
             caption=caption,
         ))
     return result
+
+
+@router.delete(
+    "/{session_id}/materials/{material_id}",
+    status_code=204,
+    summary="删除课次材料",
+    description="删除材料文件及其识别结果、时间轴内容和关联证据；没有剩余证据的线索会同步移除。",
+    responses={
+        404: {"model": ErrorResponse},
+        409: {"model": ErrorResponse},
+    },
+)
+def delete_session_material(
+    session_id: ResourceId, material_id: ResourceId, db: DatabaseSession,
+) -> Response:
+    require_class_session(db, session_id)
+    delete_material(db, session_id, material_id)
+    return Response(status_code=204)
 
 
 @router.get(

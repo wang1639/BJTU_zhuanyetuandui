@@ -292,6 +292,17 @@ function handleOcrUpdated(task: OcrTask): void {
   void refreshRecognitionContent()
 }
 
+async function handleDeleteMaterial(material: MaterialItem): Promise<void> {
+  recognitionActionError.value = ''
+  try {
+    await reviewService.deleteMaterial(sessionId.value, material.material_id)
+    await Promise.all([refreshResources(), refreshSessionMeta(), refreshRecognitionContent()])
+    await refreshRecognitionTasks()
+  } catch (error) {
+    recognitionActionError.value = errorMessage(error, '删除材料失败，请稍后重试')
+  }
+}
+
 watch(
   filteredClues,
   (list) => {
@@ -491,6 +502,7 @@ onBeforeUnmount(stopRecognitionPolling)
         :video-tasks="videoTasks"
         :action-error="recognitionActionError"
         @start-ocr="handleStartOcr"
+        @delete-material="handleDeleteMaterial"
         @start-transcription="handleStartTranscription"
         @cancel-transcription="handleCancelTranscription"
         @ocr-updated="handleOcrUpdated"

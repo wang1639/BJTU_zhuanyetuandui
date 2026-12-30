@@ -15,6 +15,8 @@ export const realService: ReviewService = {
 
   listMaterials: (sessionId) => apiClient.listMaterials(sessionId),
 
+  deleteMaterial: (sessionId, materialId) => apiClient.deleteMaterial(sessionId, materialId),
+
   listMediaLinks: (sessionId) => apiClient.listMediaLinks(sessionId),
 
   createMediaLink: (sessionId, input) => apiClient.createMediaLink(sessionId, input),

@@ -414,6 +414,18 @@ const mockService: ReviewService = {
     ])
   },
 
+  async deleteMaterial(sessionId, materialId) {
+    await wait(180)
+    if (!sessionExists(sessionId)) throw new ApiError('课次不存在', 'SESSION_NOT_FOUND', 404)
+    const uploaded = mockUploadedMaterials[sessionId] ?? []
+    const index = uploaded.findIndex((item) => item.material_id === materialId)
+    if (index < 0) {
+      throw new ApiError('示例材料暂不支持在 Mock 模式下删除', 'DELETE_UNSUPPORTED', 400)
+    }
+    uploaded.splice(index, 1)
+    delete mockOcrStates[materialId]
+  },
+
   async listMediaLinks(sessionId) {
     await wait(180)
     if (!sessionExists(sessionId)) throw new ApiError('课次不存在', 'SESSION_NOT_FOUND', 404)

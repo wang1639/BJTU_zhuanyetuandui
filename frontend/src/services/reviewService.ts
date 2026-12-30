@@ -30,6 +30,7 @@ export interface ReviewService {
   createSession(courseId: string, input: SessionCreateInput): Promise<Session>
   listTimeline(sessionId: string): Promise<TimelineItem[]>
   listMaterials(sessionId: string): Promise<MaterialItem[]>
+  deleteMaterial(sessionId: string, materialId: string): Promise<void>
   listMediaLinks(sessionId: string): Promise<MediaLink[]>
   createMediaLink(sessionId: string, input: MediaLinkCreateInput): Promise<MediaLink>
   getOcr(materialId: string): Promise<OcrTask>
