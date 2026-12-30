@@ -15,6 +15,7 @@ from ..database import DATABASE_PATH
 from ..models import (
     ClueEvidence,
     Material,
+    MediaLink,
     MediaProcessingTask,
     Note,
     OCRResult,
@@ -299,3 +300,34 @@ def delete_material(db: Session, session_id: str, material_id: str) -> None:
             resolved.unlink(missing_ok=True)
     except OSError:
         logger.warning("删除材料文件失败 material_id=%s", material_id, exc_info=True)
+
+
+def delete_media_link(db: Session, link_id: str) -> None:
+    """删除视频外链及对应转写任务、自动生成的转写材料与证据。"""
+    link = db.get(MediaLink, link_id)
+    if link is None:
+        raise HTTPException(404, detail={"detail": "视频链接不存在", "code": "MEDIA_LINK_NOT_FOUND"})
+    task = db.exec(
+        select(MediaProcessingTask).where(MediaProcessingTask.link_id == link_id)
+    ).first()
+    if task is not None and task.status in (TaskStatus.pending, TaskStatus.processing):
+        raise HTTPException(409, detail={
+            "detail": "视频正在转写，请先取消转写再删除。",
+            "code": "MEDIA_LINK_BUSY",
+        })
+    if task is not None:
+        transcript = db.get(Material, f"video-transcript-{task.id}")
+        if transcript is not None:
+            delete_material(db, transcript.session_id, transcript.id)
+
+    link = db.get(MediaLink, link_id)
+    if link is None:
+        return
+    task = db.exec(
+        select(MediaProcessingTask).where(MediaProcessingTask.link_id == link_id)
+    ).first()
+    if task is not None:
+        db.delete(task)
+        db.flush()
+    db.delete(link)
+    db.commit()

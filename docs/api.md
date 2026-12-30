@@ -393,6 +393,10 @@ OCR 还返回 `material_id`、`image_url`、`recognized_text`、`corrected_text`
 
 删除指定课次中的材料，成功返回 204 无响应体。服务会同步删除该材料的文件、OCR 或转写任务、页面文本、笔记、转写分片，以及对应的证据；若线索因此失去全部证据，该线索及其复盘操作也会被移除。删除视频转写自动生成的 `video-transcript-...` 材料会同时移除对应转写任务，之后可重新发起转写。材料仍有待处理或处理中的 OCR 任务时返回 `MATERIAL_BUSY`（409）；材料不存在或不属于该课次时返回 `MATERIAL_NOT_FOUND`（404）。
 
+## 17. `DELETE /api/media-links/{link_id}`
+
+删除视频链接，成功返回 204 无响应体。服务会同步删除对应转写任务、自动生成的转写材料和转写分片、证据及失去全部证据的线索。视频正在转写时返回 `MEDIA_LINK_BUSY`（409），请先取消转写；链接不存在时返回 `MEDIA_LINK_NOT_FOUND`（404）。
+
 ## 统一错误响应
 
 所有错误沿用以下对象格式。按 `code` 分支，`detail` 用于直接展示。
@@ -412,6 +416,7 @@ OCR 还返回 `material_id`、`image_url`、`recognized_text`、`corrected_text`
 | 404 | `FILE_NOT_FOUND` | 材料文件不存在或不可读取 |
 | 404 | `MATERIAL_NOT_FOUND` | 材料不存在、已删除或不属于当前课次 |
 | 409 | `MATERIAL_BUSY` | 材料仍在 OCR 识别中，暂不能删除 |
+| 409 | `MEDIA_LINK_BUSY` | 视频仍在转写中，请先取消转写再删除 |
 | 404 | `MEDIA_LINK_NOT_FOUND` | 视频链接不存在 |
 | 404 | `OCR_NOT_STARTED` / `TRANSCRIPT_NOT_STARTED` | 识别任务尚未创建 |
 | 409 | `TASK_ALREADY_COMPLETED` | 视频转写已完成，无法取消 |

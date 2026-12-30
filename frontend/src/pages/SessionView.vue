@@ -303,6 +303,17 @@ async function handleDeleteMaterial(material: MaterialItem): Promise<void> {
   }
 }
 
+async function handleDeleteMediaLink(link: MediaLink): Promise<void> {
+  recognitionActionError.value = ''
+  try {
+    await reviewService.deleteMediaLink(link.id)
+    await Promise.all([refreshResources(), refreshSessionMeta(), refreshRecognitionContent()])
+    await refreshRecognitionTasks()
+  } catch (error) {
+    recognitionActionError.value = errorMessage(error, '删除视频失败，请稍后重试')
+  }
+}
+
 watch(
   filteredClues,
   (list) => {
@@ -503,6 +514,7 @@ onBeforeUnmount(stopRecognitionPolling)
         :action-error="recognitionActionError"
         @start-ocr="handleStartOcr"
         @delete-material="handleDeleteMaterial"
+        @delete-media-link="handleDeleteMediaLink"
         @start-transcription="handleStartTranscription"
         @cancel-transcription="handleCancelTranscription"
         @ocr-updated="handleOcrUpdated"

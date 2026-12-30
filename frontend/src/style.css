@@ -1363,6 +1363,10 @@ input:focus-visible {
   margin-left: auto;
 }
 
+.media-delete {
+  color: var(--danger);
+}
+
 .media-player {
   margin-top: 10px;
   overflow: hidden;

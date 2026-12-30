@@ -33,6 +33,7 @@ export interface ReviewService {
   deleteMaterial(sessionId: string, materialId: string): Promise<void>
   listMediaLinks(sessionId: string): Promise<MediaLink[]>
   createMediaLink(sessionId: string, input: MediaLinkCreateInput): Promise<MediaLink>
+  deleteMediaLink(linkId: string): Promise<void>
   getOcr(materialId: string): Promise<OcrTask>
   startOcr(materialId: string): Promise<OcrTask>
   correctOcr(materialId: string, correctedText: string): Promise<OcrTask>

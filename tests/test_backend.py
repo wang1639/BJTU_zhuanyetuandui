@@ -874,3 +874,38 @@ def test_delete_pdf_removes_slide_and_timeline(client, db_engine, upload_dir):
     assert all(
         row["slide_id"] != slide.id for row in client.get(TIMELINE_URL).json()["timeline_items"]
     )
+
+
+def test_delete_video_link_removes_transcript_material_and_clues(client, db_engine, monkeypatch):
+    import_sample(db_engine)
+    monkeypatch.setattr(
+        extractor, "transcribe_video",
+        lambda url, check, progress: [
+            RecognitionSegment(start_time=12, end_time=16, text="二叉树的遍历", confidence=0.9),
+        ],
+    )
+    link = client.post(MEDIA_LINKS_URL, json={
+        "kind": "video", "url": "https://example.com/lecture.mp4", "title": "录播",
+    }).json()
+    status = f"/api/media-links/{link['id']}/transcript"
+    assert client.post(f"/api/media-links/{link['id']}/transcribe").status_code == 202
+    result = wait_for_recognition(client, status, "completed")
+    transcript_material_id = result["segments"][0]["material_id"]
+    recognition_ids = {
+        item["id"] for item in client.get(LIST_URL).json()
+        if item["id"].startswith("recognition-")
+    }
+    assert recognition_ids
+
+    response = client.delete(f"/api/media-links/{link['id']}")
+    assert response.status_code == 204
+    assert client.get(MEDIA_LINKS_URL).json() == []
+    assert client.get(status).json()["code"] == "MEDIA_LINK_NOT_FOUND"
+    assert client.get(f"/files/{transcript_material_id}").status_code == 404
+    assert all(
+        item.get("media_link_id") != link["id"]
+        for item in client.get(TIMELINE_URL).json()["timeline_items"]
+    )
+    assert not (
+        recognition_ids & {item["id"] for item in client.get(LIST_URL).json()}
+    )

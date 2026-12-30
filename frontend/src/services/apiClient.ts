@@ -211,6 +211,11 @@ export const apiClient = {
       body: input,
     }),
 
+  deleteMediaLink: (linkId: string) =>
+    request<void>(`/media-links/${encodeId(linkId)}`, {
+      method: 'DELETE',
+    }),
+
   getOcr: (materialId: string) =>
     request<OcrTask>(`/materials/${encodeId(materialId)}/ocr`),
 

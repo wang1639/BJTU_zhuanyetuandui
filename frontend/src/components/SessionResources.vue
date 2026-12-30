@@ -24,6 +24,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'start-ocr': [materialId: string]
   'delete-material': [material: MaterialItem]
+  'delete-media-link': [link: MediaLink]
   'start-transcription': [linkId: string]
   'cancel-transcription': [linkId: string]
   'ocr-updated': [task: OcrTask]
@@ -70,6 +71,12 @@ function handleOcrUpdated(task: OcrTask): void {
 function confirmDeleteMaterial(material: MaterialItem): void {
   if (window.confirm(`确定删除「${material.filename}」吗？相关识别结果、时间轴内容和证据也会一起移除。`)) {
     emit('delete-material', material)
+  }
+}
+
+function confirmDeleteMediaLink(link: MediaLink): void {
+  if (window.confirm(`确定删除视频「${link.title}」吗？对应的转写任务、转写内容和证据也会一起移除。`)) {
+    emit('delete-media-link', link)
   }
 }
 
@@ -260,6 +267,13 @@ function mediaBadge(): string {
                 <a class="text-button" :href="link.url" target="_blank" rel="noopener noreferrer">
                   打开链接
                 </a>
+                <button
+                  type="button"
+                  class="text-button media-delete"
+                  @click="confirmDeleteMediaLink(link)"
+                >
+                  删除
+                </button>
               </div>
             </header>
 

@@ -21,6 +21,8 @@ export const realService: ReviewService = {
 
   createMediaLink: (sessionId, input) => apiClient.createMediaLink(sessionId, input),
 
+  deleteMediaLink: (linkId) => apiClient.deleteMediaLink(linkId),
+
   getOcr: (materialId) => apiClient.getOcr(materialId),
 
   startOcr: (materialId) => apiClient.startOcr(materialId),

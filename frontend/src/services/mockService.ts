@@ -451,6 +451,21 @@ const mockService: ReviewService = {
     return structuredClone(link)
   },
 
+  async deleteMediaLink(linkId: string) {
+    await wait(180)
+    const all = readMediaLinksFromStorage()
+    for (const links of Object.values(all)) {
+      const index = links.findIndex((link) => link.id === linkId)
+      if (index >= 0) {
+        links.splice(index, 1)
+        window.localStorage.setItem(MEDIA_LINKS_KEY, JSON.stringify(all))
+        delete mockVideoStates[linkId]
+        return
+      }
+    }
+    throw new ApiError('视频链接不存在', 'MEDIA_LINK_NOT_FOUND', 404)
+  },
+
   async getOcr(materialId: string) {
     await wait(180)
     const entry = mockOcrStates[materialId]
