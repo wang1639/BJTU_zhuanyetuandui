@@ -1,4 +1,5 @@
 import codecs
+import logging
 import re
 from pathlib import Path
 from shutil import copyfileobj
@@ -25,6 +26,7 @@ EXTENSIONS = {
 }
 NOTE_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 SRT_HEADER = re.compile(r"\s*[0-9]+\r?\n[0-9]{2,}:[0-9]{2}:[0-9]{2},[0-9]{3}[ \t]+-->")
+logger = logging.getLogger(__name__)
 
 
 def validate_text(file: BinaryIO, extension: str) -> bool:
@@ -146,7 +148,6 @@ def save_material(
         status=status,
     )
     material = Material.model_validate(data)
-    response = MaterialResponse.model_validate(material)
 
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     output = destination.open("xb")
@@ -154,8 +155,8 @@ def save_material(
         with output:
             copyfileobj(file, output, length=CHUNK_SIZE)
         db.add(material)
+        db.flush()
         if is_note_image:
-            db.flush()
             db.add(OCRResult(id=f"ocr-{uuid4().hex}", material_id=material_id))
         if is_note_image and caption and caption.strip():
             db.add(Note.model_validate(NoteCreate(
@@ -163,6 +164,24 @@ def save_material(
                 material_id=material_id,
                 text=caption.strip(),
             )))
+        elif material_type == MaterialType.note and extension in {".txt", ".md"}:
+            text = destination.read_text(encoding="utf-8-sig").strip()
+            if text:
+                material.status = MaterialStatus.completed
+                db.add(Note.model_validate(NoteCreate(
+                    id=f"note-{uuid4().hex}",
+                    material_id=material_id,
+                    text=text,
+                )))
+                db.flush()
+                from .note_gaps import refresh_note_gap_clues
+                refresh_note_gap_clues(db, session_id)
+        elif material_type == MaterialType.slide and extension == ".pdf":
+            from .slides import parse_pdf_material
+            try:
+                parse_pdf_material(db, material)
+            except Exception:
+                logger.exception("PDF 课件解析失败 material_id=%s", material_id)
         db.commit()
     except Exception:
         try:
@@ -171,4 +190,4 @@ def save_material(
             destination.unlink(missing_ok=True)
         raise
 
-    return response
+    return MaterialResponse.model_validate(material)

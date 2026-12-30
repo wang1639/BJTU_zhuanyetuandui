@@ -421,16 +421,8 @@ async function refreshSessionMeta(): Promise<void> {
   }
 }
 
-async function refreshTimeline(): Promise<void> {
-  try {
-    timeline.value = await reviewService.listTimeline(sessionId.value)
-  } catch {
-    // 时间轴刷新失败时保留当前已显示的内容。
-  }
-}
-
 async function handleUploaded(): Promise<void> {
-  await Promise.all([refreshResources(), refreshSessionMeta(), refreshTimeline()])
+  await Promise.all([refreshResources(), refreshSessionMeta(), refreshRecognitionContent()])
   await refreshRecognitionTasks()
 }
 

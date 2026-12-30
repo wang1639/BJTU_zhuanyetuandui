@@ -3242,6 +3242,23 @@ input:focus-visible {
   border-radius: 10px;
 }
 
+.slide-extracted-text {
+  margin-top: 11px;
+  padding: 11px 12px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.slide-extracted-text p {
+  margin-top: 5px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 760px) {
   .recognition-retry-button {
     margin-right: 0;

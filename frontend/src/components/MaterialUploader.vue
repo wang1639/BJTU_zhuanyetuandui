@@ -55,6 +55,18 @@ const uploadedIsImage = computed(
     /\.(jpe?g|png|webp)$/i.test(uploaded.value.filename),
 )
 const uploadedIsAudio = computed(() => uploaded.value?.type === 'audio')
+const uploadedIsParsedPdf = computed(
+  () =>
+    uploaded.value?.type === 'slide' &&
+    uploaded.value.status === 'completed' &&
+    /\.pdf$/i.test(uploaded.value.filename),
+)
+const uploadedIsTextNote = computed(
+  () =>
+    uploaded.value?.type === 'note' &&
+    uploaded.value.status === 'completed' &&
+    /\.(txt|md)$/i.test(uploaded.value.filename),
+)
 const canSubmit = computed(
   () =>
     Boolean(selectedFile.value) &&
@@ -305,6 +317,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
                 <p v-if="uploadedIsImage">
                   图片笔记「{{ uploaded.filename }}」已保存，已自动加入 OCR 识别队列。
                   可在本课次的「课堂资源」查看识别进度、核对或校正文字；识别结果会进入时间轴。
+                </p>
+                <p v-else-if="uploadedIsParsedPdf">
+                  课件「{{ uploaded.filename }}」的页面文本已解析并进入时间轴，可在「课堂资源」查看原件，
+                  在线索证据中查看页面文本。
+                </p>
+                <p v-else-if="uploadedIsTextNote">
+                  笔记「{{ uploaded.filename }}」已提取文字并进入时间轴。系统会结合知识点检查当前笔记中缺失的内容。
                 </p>
                 <p v-else-if="uploadedIsAudio">
                   课堂录音「{{ uploaded.filename }}」已保存。语音识别（ASR）解析入口暂未接入，

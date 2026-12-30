@@ -215,6 +215,7 @@ class VideoTranscriptSegment(RecognitionSegment, Record):
 class SlideUpdate(Schema):
     page: Page
     file_url: Text
+    text: Text | None = None
 
 
 class SlideCreate(SlideUpdate, Record):
@@ -349,6 +350,7 @@ class SlideEvidence(Schema):
     type: Literal[EvidenceType.slide]
     page: Page
     file_url: Text
+    text: Text | None = None
 
 
 class NoteEvidence(Schema):
@@ -406,6 +408,7 @@ class TimelineItem(TimeRange):
     page: Page | None
     note_excerpt: Text | None
     question_mark: Text | None
+    slide_text: Text | None = None
     knowledge_point_ids: list[ResourceId]
     material_id: ResourceId | None = None
     image_url: Text | None = None

@@ -109,6 +109,7 @@ function seek(item: TimelineItem): void {
             />
 
             <span v-if="item.transcript" class="timeline-text">{{ item.transcript }}</span>
+            <span v-if="item.slide_text" class="timeline-text">{{ item.slide_text }}</span>
             <span v-if="item.note_excerpt" class="timeline-text">{{ item.note_excerpt }}</span>
             <span v-if="item.question_mark" class="timeline-text">{{ item.question_mark }}</span>
 

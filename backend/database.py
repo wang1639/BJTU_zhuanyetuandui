@@ -2,7 +2,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from sqlite3 import Connection
 
-from sqlalchemy import Engine, URL, event
+from sqlalchemy import Engine, URL, event, inspect, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
@@ -42,6 +42,12 @@ def init_db(db_engine: Engine = engine) -> None:
     if database not in (None, ":memory:"):
         Path(database).parent.mkdir(parents=True, exist_ok=True)
     SQLModel.metadata.create_all(db_engine)
+    inspector = inspect(db_engine)
+    if "slide" in inspector.get_table_names():
+        columns = {column["name"] for column in inspector.get_columns("slide")}
+        if "text" not in columns:
+            with db_engine.begin() as connection:
+                connection.execute(text("ALTER TABLE slide ADD COLUMN text TEXT"))
 
 
 def get_session() -> Iterator[Session]:

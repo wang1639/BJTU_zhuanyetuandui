@@ -213,6 +213,10 @@ function evidenceTime(evidence: Evidence): string {
               在新窗口打开
             </a>
           </div>
+          <div v-if="item.text" class="slide-extracted-text">
+            <span class="eyebrow">页面文本</span>
+            <p>{{ item.text }}</p>
+          </div>
         </template>
       </article>
     </div>

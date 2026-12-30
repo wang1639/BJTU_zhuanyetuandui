@@ -58,6 +58,7 @@ export interface SlideEvidence {
   type: 'slide'
   page: number
   file_url: string
+  text?: string | null
 }
 
 export interface NoteEvidence {
@@ -91,6 +92,7 @@ export interface TimelineItem {
   note_excerpt: string | null
   question_mark: string | null
   knowledge_point_ids: string[]
+  slide_text?: string | null
   material_id?: string | null
   image_url?: string | null
   media_link_id?: string | null

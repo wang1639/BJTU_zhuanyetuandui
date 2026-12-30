@@ -72,6 +72,7 @@ def build_timeline(db: Session, class_session: ClassSession) -> TimelineResponse
             page=slide.page,
             note_excerpt=None,
             question_mark=None,
+            slide_text=slide.text,
             knowledge_point_ids=sorted(point_ids[EvidenceType.slide, slide.id]),
         )
         for slide in db.exec(slides)

@@ -63,7 +63,7 @@
 | `file` | 二进制文件 | 必填，单个文件大于 0 字节且不超过 50 MiB（52,428,800 字节） |
 | `caption` | 字符串 | 可选；`note` 类型上传图片时作为图片笔记摘要保存 |
 
-`audio` 接受 MP3、WAV、M4A，`transcript` 接受 TXT、SRT、VTT，`slide` 接受 PDF、PPT、PPTX，`note` 接受 TXT、MD、JPG、JPEG、PNG、WEBP。文本文件使用 UTF-8。扩展名按大小写不敏感比较，文件内容须符合对应格式；旧版 `.ppt` 按 OLE 复合文档头校验，图片按文件头校验，录音按音频文件头校验。`filename` 为上传文件名，`material_id` 为创建后分配的材料 ID。图片笔记上传后会立即保存并返回 `completed`；其他材料（包括等待 ASR 的录音）在后端解析器完成前返回 `pending`。
+`audio` 接受 MP3、WAV、M4A，`transcript` 接受 TXT、SRT、VTT，`slide` 接受 PDF、PPT、PPTX，`note` 接受 TXT、MD、JPG、JPEG、PNG、WEBP。文本文件使用 UTF-8。扩展名按大小写不敏感比较，文件内容须符合对应格式；旧版 `.ppt` 按 OLE 复合文档头校验，图片按文件头校验，录音按音频文件头校验。`filename` 为上传文件名，`material_id` 为创建后分配的材料 ID。PDF 课件上传后按页解析文本并进入时间轴，返回 `completed`；TXT/MD 文本笔记会提取正文并进入时间轴，返回 `completed`；图片笔记上传后创建 OCR 任务并返回 `completed`。PPT/PPTX、录音和转写文件等尚未实现解析的材料返回 `pending`。
 
 **201 Created**
 
@@ -72,7 +72,7 @@
   "material_id": "material-001",
   "type": "slide",
   "filename": "tcp.pdf",
-  "status": "pending"
+  "status": "completed"
 }
 ~~~
 
@@ -88,6 +88,7 @@
 | `page` | 课件页码或 `null`，与 `slide_id` 同时有值或同时为空 |
 | `note_excerpt` | 笔记摘要或 `null` |
 | `question_mark` | 疑问标记文本或 `null` |
+| `slide_text` | PDF 课件该页提取出的文本或 `null` |
 | `knowledge_point_ids` | 知识点 ID 数组 |
 
 **200 OK**
@@ -103,6 +104,7 @@
       "page": 23,
       "note_excerpt": "第一步 SYN，第二步 SYN-ACK。",
       "question_mark": null,
+      "slide_text": "TCP 三次握手：SYN、SYN-ACK、ACK。",
       "knowledge_point_ids": ["kp-001"]
     },
     {
@@ -124,6 +126,8 @@
 路径参数 `session_id` 必填。可选查询参数 `status` 取线索状态枚举值，`knowledge_point_id` 为知识点 ID。传入两项时同时匹配。`clue` 是列表显示用的复习提示，`reason` 是触发原因。`evidence_summary` 按四种证据类型返回数量，每个计数均为非负整数。
 
 导入课堂样例时，后端按知识点模板关联同课次的转写片段、课件页、笔记和疑问标记。规则优先使用学生记录的疑问，其次提示转写中出现但关联笔记未匹配的模板关键词，最后生成回顾课堂材料的提示。每条发布的线索都带有可查的证据，规则线索的 `confidence` 为 `null`。
+
+上传 TXT/MD 文本笔记后，后端会按已有知识点检查课堂转写与笔记文本。若某个知识点名称出现在已完成视频的转写中、但所有已就绪笔记中都没有出现，则生成一条“疑似漏记”的建议复核线索（ID 以 `gap-` 开头），并关联命中的转写片段作为证据。该规则只判断内容是否覆盖，不判断学生的表述是否正确。
 
 **200 OK**
 
@@ -151,7 +155,7 @@
 | 证据 `type` | 对象其余字段 |
 | --- | --- |
 | `transcript` | `start_time`、`end_time` 为秒数或 `null`，`text` 为转写文本 |
-| `slide` | `page` 为课件页码，`file_url` 为课件 URL |
+| `slide` | `page` 为课件页码，`file_url` 为课件 URL，`text` 为解析出的页面文本或 `null` |
 | `note` | `text` 为笔记文本 |
 | `question_mark` | `timestamp` 为秒数或 `null`，`text` 为疑问标记文本 |
 
@@ -177,7 +181,8 @@
     {
       "type": "slide",
       "page": 23,
-      "file_url": "/files/tcp.pdf"
+      "file_url": "/files/tcp.pdf",
+      "text": "TCP 三次握手：SYN、SYN-ACK、ACK。"
     },
     {
       "type": "note",

@@ -722,3 +722,81 @@ def test_concurrent_course_code_conflict(client):
     assert sorted(response.status_code for response in responses) == [201, 409]
     assert next(response for response in responses if response.status_code == 409).json()["code"] == "COURSE_CODE_EXISTS"
     assert len(client.get("/api/courses").json()) == 1
+
+
+def make_single_page_text_pdf(text: str) -> bytes:
+    from io import BytesIO
+    from pypdf import PdfWriter
+    from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
+
+    writer = PdfWriter()
+    page = writer.add_blank_page(width=300, height=200)
+    font = DictionaryObject({
+        NameObject("/Type"): NameObject("/Font"),
+        NameObject("/Subtype"): NameObject("/Type1"),
+        NameObject("/BaseFont"): NameObject("/Helvetica"),
+    })
+    font_ref = writer._add_object(font)
+    page[NameObject("/Resources")] = DictionaryObject({
+        NameObject("/Font"): DictionaryObject({NameObject("/F1"): font_ref}),
+    })
+    content = DecodedStreamObject()
+    content.set_data(f"BT /F1 12 Tf 20 100 Td ({text}) Tj ET".encode("ascii"))
+    page[NameObject("/Contents")] = writer._add_object(content)
+    buffer = BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+def test_upload_pdf_parses_page_text(client, db_engine):
+    import_sample(db_engine)
+    content = make_single_page_text_pdf("Operating Systems Process Scheduling")
+    response = client.post(
+        MATERIALS_URL,
+        data={"type": "slide"},
+        files={"file": ("scheduling.pdf", content, "application/pdf")},
+    )
+    assert response.status_code == 201
+    material = response.json()
+    assert material["status"] == "completed"
+
+    with Session(db_engine) as db:
+        slides = db.exec(select(Slide).where(Slide.material_id == material["material_id"])).all()
+        assert len(slides) == 1
+        assert slides[0].text == "Operating Systems Process Scheduling"
+        slide_id = slides[0].id
+
+    items = client.get(TIMELINE_URL).json()["timeline_items"]
+    item = next(row for row in items if row["slide_id"] == slide_id)
+    assert item["slide_text"] == "Operating Systems Process Scheduling"
+
+
+def test_text_note_upload_creates_missing_knowledge_point_clue(client, db_engine):
+    from backend.models import KnowledgePoint, Note
+
+    import_sample(db_engine)
+    with Session(db_engine) as db:
+        db.add(KnowledgePoint(id="kp-test-postorder", course_id=COURSE_ID, name="后序遍历"))
+        db.commit()
+
+    note_text = "先序遍历先访问根结点。"
+    response = client.post(
+        MATERIALS_URL,
+        data={"type": "note"},
+        files={"file": ("my-notes.txt", note_text.encode("utf-8"), "text/plain")},
+    )
+    assert response.status_code == 201
+    material = response.json()
+    assert material["status"] == "completed"
+
+    with Session(db_engine) as db:
+        notes = db.exec(select(Note).where(Note.material_id == material["material_id"])).all()
+        assert [note.text for note in notes] == [note_text]
+
+    clues = client.get(LIST_URL).json()
+    gap = next(item for item in clues if item["id"].startswith("gap-"))
+    assert "后序遍历" in gap["clue"]
+    assert "没有找到相关内容" in gap["reason"]
+    detail = client.get(f"/api/review-clues/{gap['id']}").json()
+    assert detail["evidence"][0]["type"] == "transcript"
+    assert "后序遍历" in detail["evidence"][0]["text"]

@@ -52,7 +52,8 @@ const evidenceTypes = computed<EvidenceType[]>(() =>
 )
 const alignmentReady = computed(
   () =>
-    evidenceTypes.value.length >= 2 &&
+    props.knowledgePoints.length > 0 &&
+    props.clues.length > 0 &&
     props.timeline.some((item) => item.knowledge_point_ids.length > 0),
 )
 
@@ -89,7 +90,7 @@ const steps = computed<PipelineStep[]>(() => {
     parseDetail = `${pendingMaterials.value} 份材料等待后端解析${recognitionIssues ? ` · ${recognitionIssues}` : ''}`
   } else if (props.recognitionFailedCount > 0) {
     parseState = 'active'
-    parseLabel = '识别失败'
+    parseLabel = contentParsed.value ? '部分识别失败' : '识别失败'
     parseDetail = contentParsed.value
       ? `${baseParseDetail} · ${props.recognitionFailedCount} 项识别失败`
       : `${props.recognitionFailedCount} 项识别失败，可在课堂资源重试或人工补录`

@@ -84,4 +84,41 @@ describe('recognition presentation', () => {
     expect(wrapper.find('.evidence-image').attributes('src')).toBe('/files/material-note')
     expect(wrapper.find('a[href="https://example.com/lesson.m3u8"]').exists()).toBe(true)
   })
+
+  it('shows text extracted from a parsed PDF slide', () => {
+    const slideItem: TimelineItem = {
+      start_time: null,
+      end_time: null,
+      transcript: null,
+      slide_id: 'slide-pdf-1',
+      page: 2,
+      note_excerpt: null,
+      question_mark: null,
+      knowledge_point_ids: [],
+      slide_text: 'Write an operating system from scratch',
+    }
+    const timeline = mount(TimelinePanel, {
+      props: {
+        items: [slideItem],
+        activeTime: null,
+        pendingMaterialCount: 0,
+        recognitionActiveCount: 0,
+        recognitionFailedCount: 0,
+        unstartedVideoCount: 0,
+      },
+    })
+    expect(timeline.text()).toContain('Write an operating system from scratch')
+
+    const evidence = mount(EvidenceViewer, {
+      props: {
+        evidence: [{
+          type: 'slide',
+          page: 2,
+          file_url: '/files/material-pdf',
+          text: 'Write an operating system from scratch',
+        }],
+      },
+    })
+    expect(evidence.find('.slide-extracted-text').text()).toContain('Write an operating system from scratch')
+  })
 })

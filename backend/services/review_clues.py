@@ -108,7 +108,7 @@ def build_evidence(
         file_url = slide.file_url
         if file_url.startswith("/files/") and file_url != material_file_url(material):
             return None
-        return SlideEvidence(type=kind, page=slide.page, file_url=file_url)
+        return SlideEvidence(type=kind, page=slide.page, file_url=file_url, text=slide.text)
     if material.type == MaterialType.note and note and note.text and note.text.strip():
         if kind == EvidenceType.question_mark and note.is_question_mark:
             return QuestionMarkEvidence(type=kind, timestamp=note.timestamp, text=note.text)
