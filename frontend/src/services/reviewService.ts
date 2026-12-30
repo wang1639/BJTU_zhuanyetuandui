@@ -5,6 +5,7 @@ import type {
   MaterialItem,
   MaterialType,
   MaterialUploadResponse,
+  ReanalysisResult,
   MediaLink,
   MediaLinkCreateInput,
   OcrTask,
@@ -29,6 +30,7 @@ export interface ReviewService {
   listSessions(courseId: string): Promise<Session[]>
   createSession(courseId: string, input: SessionCreateInput): Promise<Session>
   listTimeline(sessionId: string): Promise<TimelineItem[]>
+  reanalyzeSession(sessionId: string): Promise<ReanalysisResult>
   listMaterials(sessionId: string): Promise<MaterialItem[]>
   deleteMaterial(sessionId: string, materialId: string): Promise<void>
   listMediaLinks(sessionId: string): Promise<MediaLink[]>

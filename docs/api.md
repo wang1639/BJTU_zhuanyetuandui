@@ -397,6 +397,20 @@ OCR 还返回 `material_id`、`image_url`、`recognized_text`、`corrected_text`
 
 删除视频链接，成功返回 204 无响应体。服务会同步删除对应转写任务、自动生成的转写材料和转写分片、证据及失去全部证据的线索。视频正在转写时返回 `MEDIA_LINK_BUSY`（409），请先取消转写；链接不存在时返回 `MEDIA_LINK_NOT_FOUND`（404）。
 
+## 18. `POST /api/sessions/{session_id}/reanalyze`
+
+根据当前已保存材料重新分析，成功返回 200。服务会重新读取现有 PDF 课件和 TXT/MD 文本笔记，复用已完成的 OCR 与视频转写结果（不会重新转写视频），然后按当前知识点重建自动生成的复习线索。没有复盘操作的自动生成 `recognition-`、`gap-` 线索会被清理并重新生成，已处理线索与样例规则线索保留；每个知识点在自动生成结果中只保留一条线索，优先保留笔记缺口线索，其次是图片笔记 OCR 来源，最后是视频转写来源。示例响应：
+
+~~~json
+{
+  "reparsed_materials": 2,
+  "slides": 68,
+  "notes": 2,
+  "clues_created": 10,
+  "clues_removed": 14
+}
+~~~
+
 ## 统一错误响应
 
 所有错误沿用以下对象格式。按 `code` 分支，`detail` 用于直接展示。

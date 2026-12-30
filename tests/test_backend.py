@@ -909,3 +909,44 @@ def test_delete_video_link_removes_transcript_material_and_clues(client, db_engi
     assert not (
         recognition_ids & {item["id"] for item in client.get(LIST_URL).json()}
     )
+
+
+def test_reanalyze_rebuilds_generated_clues_and_reparses_stored_files(client, db_engine):
+    from backend.models import KnowledgePoint
+
+    import_sample(db_engine)
+    with Session(db_engine) as db:
+        db.add(KnowledgePoint(id="kp-test-reanalyze", course_id=COURSE_ID, name="后序遍历"))
+        db.commit()
+    note = client.post(
+        MATERIALS_URL,
+        data={"type": "note"},
+        files={"file": ("notes.txt", "先序遍历先访问根结点。".encode("utf-8"), "text/plain")},
+    )
+    assert note.status_code == 201
+    pdf = client.post(
+        MATERIALS_URL,
+        data={"type": "slide"},
+        files={"file": ("lesson.pdf", make_single_page_text_pdf("Operating Systems"), "application/pdf")},
+    )
+    assert pdf.status_code == 201
+    with Session(db_engine) as db:
+        slide = db.exec(select(Slide).where(Slide.material_id == pdf.json()["material_id"])).one()
+        slide_id = slide.id
+        slide.text = "stale"
+        db.commit()
+    gap = next(item for item in client.get(LIST_URL).json() if item["id"].startswith("gap-"))
+
+    response = client.post(f"/api/sessions/{SESSION_ID}/reanalyze")
+    assert response.status_code == 200
+    result = response.json()
+    assert result["reparsed_materials"] == 2
+    assert result["slides"] == 1
+    assert result["notes"] >= 1
+    assert result["clues_removed"] == 1
+    assert result["clues_created"] == 1
+    with Session(db_engine) as db:
+        assert db.get(Slide, slide_id).text == "Operating Systems"
+    clue_ids = {item["id"] for item in client.get(LIST_URL).json()}
+    assert gap["id"] in clue_ids
+    assert {"clue-ds-traversal", "clue-ds-recursion"} <= clue_ids

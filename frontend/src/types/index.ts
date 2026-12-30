@@ -143,6 +143,14 @@ export interface MaterialUploadResponse {
   status: MaterialStatus
 }
 
+export interface ReanalysisResult {
+  reparsed_materials: number
+  slides: number
+  notes: number
+  clues_created: number
+  clues_removed: number
+}
+
 export interface MaterialItem {
   material_id: string
   type: MaterialType

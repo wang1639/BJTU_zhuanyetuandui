@@ -50,6 +50,9 @@ const pageLoading = ref(true)
 const pageError = ref('')
 const uploadOpen = ref(false)
 const recognitionActionError = ref('')
+const reanalyzing = ref(false)
+const analysisNotice = ref('')
+const analysisError = ref('')
 const detailKey = ref(0)
 let loadSequence = 0
 let recognitionTimer: number | null = null
@@ -314,6 +317,27 @@ async function handleDeleteMediaLink(link: MediaLink): Promise<void> {
   }
 }
 
+async function handleReanalyze(): Promise<void> {
+  if (reanalyzing.value) return
+  const targetSession = sessionId.value
+  reanalyzing.value = true
+  analysisNotice.value = ''
+  analysisError.value = ''
+  try {
+    const result = await reviewService.reanalyzeSession(targetSession)
+    if (targetSession !== sessionId.value) return
+    await Promise.all([refreshResources(), refreshSessionMeta(), refreshRecognitionContent()])
+    await refreshRecognitionTasks()
+    analysisNotice.value = `重新分析完成：重解析 ${result.reparsed_materials} 份文件，课件 ${result.slides} 页，笔记 ${result.notes} 条；自动线索新增 ${result.clues_created} 条、清理 ${result.clues_removed} 条。OCR 与已完成转写沿用现有结果。`
+  } catch (error) {
+    if (targetSession === sessionId.value) {
+      analysisError.value = errorMessage(error, '重新分析失败，请稍后重试')
+    }
+  } finally {
+    reanalyzing.value = false
+  }
+}
+
 watch(
   filteredClues,
   (list) => {
@@ -344,6 +368,8 @@ async function loadPage(): Promise<void> {
   pageError.value = ''
   stopRecognitionPolling()
   recognitionActionError.value = ''
+  analysisNotice.value = ''
+  analysisError.value = ''
   ocrTasks.value = {}
   videoTasks.value = {}
   try {
@@ -489,8 +515,19 @@ onBeforeUnmount(stopRecognitionPolling)
         :course-name="course.name"
         :total-clues="allClues.length"
         :processed-clues="processedClues"
+        :reanalyzing="reanalyzing"
+        @reanalyze="handleReanalyze"
         @upload="openUpload"
       />
+
+      <div
+        v-if="analysisNotice || analysisError"
+        :class="['session-analysis-notice', { error: Boolean(analysisError) }]"
+        :role="analysisError ? 'alert' : 'status'"
+      >
+        <span>{{ analysisError || analysisNotice }}</span>
+        <button type="button" class="text-button" @click="analysisNotice = ''; analysisError = ''">关闭</button>
+      </div>
 
       <ReviewPipeline
         :materials="materials"

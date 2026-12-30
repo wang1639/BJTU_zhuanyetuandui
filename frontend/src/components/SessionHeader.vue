@@ -8,10 +8,12 @@ defineProps<{
   courseName: string
   totalClues: number
   processedClues: number
+  reanalyzing: boolean
 }>()
 
 const emit = defineEmits<{
   upload: []
+  reanalyze: []
 }>()
 </script>
 
@@ -50,12 +52,26 @@ const emit = defineEmits<{
         <strong>{{ processedClues }}<small> / {{ totalClues }}</small></strong>
         <span class="progress-sub">条线索已处理</span>
       </div>
-      <button type="button" class="button button-secondary upload-trigger" @click="emit('upload')">
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M12 16V6m0 0L8.5 9.5M12 6l3.5 3.5M5 17.5v1A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-        导入材料
-      </button>
+      <div class="session-hero-actions">
+        <button
+          type="button"
+          class="button button-secondary upload-trigger"
+          :disabled="reanalyzing"
+          title="复用现有 OCR 和视频转写结果，重新解析现有文件并重建复习线索"
+          @click="emit('reanalyze')"
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          {{ reanalyzing ? '分析中…' : '重新分析' }}
+        </button>
+        <button type="button" class="button button-secondary upload-trigger" @click="emit('upload')">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 16V6m0 0L8.5 9.5M12 6l3.5 3.5M5 17.5v1A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          导入材料
+        </button>
+      </div>
     </div>
   </section>
 </template>

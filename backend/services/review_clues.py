@@ -125,13 +125,19 @@ def publish_recognition_clues(
     records: list[Note] | list[TranscriptSegment],
     ocr: OCRResult | None = None,
     video_link: MediaLink | None = None,
+    skip_existing_points: bool = False,
 ) -> None:
     if ocr is not None and not material_file_url(material):
         return
     lesson = db.get(ClassSession, material.session_id)
     points = db.exec(select(KnowledgePoint).where(KnowledgePoint.course_id == lesson.course_id))
+    existing_points = set(db.exec(
+        select(ReviewClue.knowledge_point_id).where(ReviewClue.session_id == material.session_id)
+    ).all()) if skip_existing_points else set()
     searchable = [(record, "".join(record.text.casefold().split())) for record in records]
     for point in points:
+        if point.id in existing_points:
+            continue
         term = "".join(point.name.casefold().split())
         if not term:
             continue
@@ -163,6 +169,8 @@ def publish_recognition_clues(
             id=f"recognition-evidence-{key}", clue_id=clue_id, type=kind,
             note_id=match.id if is_note else None, transcript_segment_id=None if is_note else match.id,
         ))
+        if skip_existing_points:
+            existing_points.add(point.id)
 
 
 def publish_rule_clue(

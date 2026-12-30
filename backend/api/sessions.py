@@ -11,10 +11,12 @@ from ..models.schemas import (
     MaterialListItem,
     MaterialResponse,
     MaterialType,
+    ReanalysisResponse,
     ResourceId,
     TimelineResponse,
 )
 from ..services.materials import delete_material, material_file_url, save_material
+from ..services.reanalysis import reanalyze_session
 from ..services.timeline import build_timeline
 from .openapi import KNOWLEDGE_POINT_ID, SessionIdPath, json_example, not_found
 
@@ -110,6 +112,17 @@ def delete_session_material(
     require_class_session(db, session_id)
     delete_material(db, session_id, material_id)
     return Response(status_code=204)
+
+
+@router.post(
+    "/{session_id}/reanalyze",
+    summary="重新分析当前材料",
+    description="复用现有 OCR 与视频转写结果，重新解析 PDF/文本笔记并按当前知识点重建自动生成的复习线索。",
+    responses={404: {"model": ErrorResponse}},
+)
+def reanalyze_session_materials(session_id: ResourceId, db: DatabaseSession) -> ReanalysisResponse:
+    require_class_session(db, session_id)
+    return reanalyze_session(db, session_id)
 
 
 @router.get(

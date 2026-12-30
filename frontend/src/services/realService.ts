@@ -13,6 +13,8 @@ export const realService: ReviewService = {
 
   listTimeline: (sessionId) => apiClient.listTimeline(sessionId),
 
+  reanalyzeSession: (sessionId) => apiClient.reanalyzeSession(sessionId),
+
   listMaterials: (sessionId) => apiClient.listMaterials(sessionId),
 
   deleteMaterial: (sessionId, materialId) => apiClient.deleteMaterial(sessionId, materialId),

@@ -9,6 +9,7 @@ import type {
   MediaLink,
   MediaLinkCreateInput,
   OcrTask,
+  ReanalysisResult,
   ReviewAction,
   ReviewClue,
   ReviewClueFilters,
@@ -193,6 +194,11 @@ export const apiClient = {
     )
     return data.timeline_items
   },
+
+  reanalyzeSession: (sessionId: string) =>
+    request<ReanalysisResult>(`/sessions/${encodeId(sessionId)}/reanalyze`, {
+      method: 'POST',
+    }),
 
   listMaterials: (sessionId: string) =>
     request<MaterialItem[]>(`/sessions/${encodeId(sessionId)}/materials`),

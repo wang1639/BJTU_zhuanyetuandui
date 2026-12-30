@@ -429,6 +429,14 @@ class TimelineResponse(Schema):
     timeline_items: list[TimelineItem]
 
 
+class ReanalysisResponse(Schema):
+    reparsed_materials: int
+    slides: int
+    notes: int
+    clues_created: int
+    clues_removed: int
+
+
 class ErrorResponse(Schema):
     detail: Text
     code: Text

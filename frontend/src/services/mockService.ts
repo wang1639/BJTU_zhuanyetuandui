@@ -405,6 +405,22 @@ const mockService: ReviewService = {
     return structuredClone(items)
   },
 
+  async reanalyzeSession(sessionId) {
+    await wait(320)
+    if (!sessionExists(sessionId)) throw new ApiError('课次不存在', 'SESSION_NOT_FOUND', 404)
+    const materials = [
+      ...(mockMaterialsBySession[sessionId] ?? []),
+      ...(mockUploadedMaterials[sessionId] ?? []),
+    ]
+    return {
+      reparsed_materials: materials.filter((item) => item.type === 'slide' || item.type === 'note').length,
+      slides: materials.filter((item) => item.type === 'slide').length,
+      notes: materials.filter((item) => item.type === 'note' && item.status === 'completed').length,
+      clues_created: 0,
+      clues_removed: 0,
+    }
+  },
+
   async listMaterials(sessionId) {
     await wait(200)
     if (!sessionExists(sessionId)) throw new ApiError('课次不存在', 'SESSION_NOT_FOUND', 404)
