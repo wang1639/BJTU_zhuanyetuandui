@@ -18,6 +18,7 @@ from ..models.schemas import (
 )
 from ..models.tables import RecognitionTask
 from .materials import is_image_extension, material_file_url, material_path
+from .note_gaps import refresh_note_gap_clues
 from .review_clues import low_confidence, publish_recognition_clues
 
 logger = logging.getLogger(__name__)
@@ -152,6 +153,7 @@ def save_ocr_note(db: Session, task: OCRResult, material: Material) -> None:
     else:
         note.text = content
     publish_recognition_clues(db, material, [note], task)
+    refresh_note_gap_clues(db, material.session_id)
 
 
 def save_video(
@@ -178,6 +180,7 @@ def save_video(
     task.confidence = mean(scores) if scores else None
     db.flush()
     publish_recognition_clues(db, material, segments, video_link=link)
+    refresh_note_gap_clues(db, link.session_id)
 
 
 def claim_task(engine: Engine) -> tuple[type[RecognitionTask], str, int] | None:
