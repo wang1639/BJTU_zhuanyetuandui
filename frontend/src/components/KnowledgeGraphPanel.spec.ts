@@ -36,7 +36,7 @@ describe('KnowledgeGraphPanel', () => {
     const wrapper = mount(KnowledgeGraphPanel, { props: { graph, error: '' } })
     expect(wrapper.findAll('.graph-node')).toHaveLength(4)
     expect(wrapper.findAll('.graph-edge')).toHaveLength(3)
-    expect(wrapper.text()).toContain('68 页课件')
+    expect(wrapper.text()).toContain('68 页')
     expect(wrapper.text()).toContain('进程的状态')
     expect(wrapper.find('.graph-summary').text()).toContain('展开知识图谱')
     expect(wrapper.find('.graph-disclosure').attributes('open')).toBeUndefined()

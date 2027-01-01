@@ -48,7 +48,7 @@ const knowledgePoints = ref<KnowledgePoint[]>([])
 const allClues = ref<ReviewClueListItem[]>([])
 const knowledgeGraph = ref<KnowledgeGraph | null>(null)
 const graphError = ref('')
-const filterKind = ref<'all' | 'gap' | 'link'>('all')
+const filterKind = ref<'all' | 'gap' | 'link'>('gap')
 const selectedClueId = ref<string | null>(null)
 const activeTime = ref<number | null>(null)
 const pageLoading = ref(true)
@@ -202,6 +202,9 @@ async function refreshRecognitionContent(): Promise<void> {
     if (targetSession !== sessionId.value) return
     timeline.value = loadedTimeline
     allClues.value = loadedClues
+    if (filterKind.value === 'gap' && !loadedClues.some((clue) => clue.id.startsWith('gap-'))) {
+      filterKind.value = 'all'
+    }
     if (loadedGraph) {
       knowledgeGraph.value = loadedGraph
       graphError.value = ''
@@ -345,7 +348,7 @@ async function handleReanalyze(): Promise<void> {
     if (targetSession !== sessionId.value) return
     await Promise.all([refreshResources(), refreshSessionMeta(), refreshRecognitionContent()])
     await refreshRecognitionTasks()
-    analysisNotice.value = `重新分析完成：重解析 ${result.reparsed_materials} 份文件，课件 ${result.slides} 页，笔记 ${result.notes} 条；自动线索新增 ${result.clues_created} 条、清理 ${result.clues_removed} 条。OCR 与已完成转写沿用现有结果。`
+    analysisNotice.value = `重新分析完成：课件 ${result.slides} 页 · 笔记 ${result.notes} 条 · 线索新增 ${result.clues_created} / 清理 ${result.clues_removed}`
   } catch (error) {
     if (targetSession === sessionId.value) {
       analysisError.value = errorMessage(error, '重新分析失败，请稍后重试')
@@ -391,7 +394,6 @@ async function loadPage(): Promise<void> {
   videoPreview.value = null
   knowledgeGraph.value = null
   graphError.value = ''
-  filterKind.value = 'all'
   ocrTasks.value = {}
   videoTasks.value = {}
   try {
@@ -412,6 +414,7 @@ async function loadPage(): Promise<void> {
     session.value = foundSession
     timeline.value = loadedTimeline
     allClues.value = loadedClues
+    filterKind.value = loadedClues.some((clue) => clue.id.startsWith('gap-')) ? 'gap' : 'all'
     materials.value = loadedMaterials
     mediaLinks.value = loadedMediaLinks
     ocrTasks.value = loadedRecognition.ocr

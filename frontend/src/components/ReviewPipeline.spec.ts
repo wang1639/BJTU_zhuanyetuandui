@@ -147,7 +147,7 @@ describe('ReviewPipeline', () => {
     })
     const steps = wrapper.findAll('.pipeline-step')
     expect(steps[3]?.text()).toContain('遗漏分析')
-    expect(steps[3]?.text()).toContain('疑似遗漏 1 条')
+    expect(steps[3]?.text()).toContain('疑似遗漏 1')
     expect(steps[4]?.text()).toContain('已生成')
     expect(steps[4]?.text()).toContain('29 个概念')
     expect(wrapper.text()).not.toContain('学生复习反馈')

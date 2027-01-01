@@ -27,7 +27,6 @@ const emit = defineEmits<{
         <span class="current">{{ session.title }}</span>
       </nav>
 
-      <p class="eyebrow">课堂材料自动分析</p>
       <h1 id="session-title">{{ session.title }}</h1>
 
       <div class="session-meta">
@@ -47,9 +46,9 @@ const emit = defineEmits<{
 
     <div class="session-hero-side">
       <div class="session-progress" aria-label="自动分析结果">
-        <span class="progress-caption">自动分析结果</span>
+        <span class="progress-caption">自动分析</span>
         <strong>{{ totalClues }}<small> 条</small></strong>
-        <span class="progress-sub">疑似遗漏与关联提示</span>
+        <span class="progress-sub">待关注</span>
       </div>
       <div class="session-hero-actions">
         <button

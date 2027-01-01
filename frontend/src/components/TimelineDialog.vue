@@ -53,7 +53,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       >
         <header class="upload-head">
           <div>
-            <p class="eyebrow">课堂轨迹</p>
             <h2 id="timeline-dialog-heading">完整时间轴</h2>
             <p class="timeline-dialog-subtitle">
               {{ items.length }} 条记录 · 点击时间码直接打开对应时间的视频
@@ -72,12 +71,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </header>
 
         <div class="timeline-dialog-tools">
-          <label for="timeline-search">搜索时间轴</label>
+          <label class="sr-only" for="timeline-search">搜索时间轴</label>
           <input
             id="timeline-search"
             v-model="keyword"
             type="search"
-            placeholder="输入转写、课件或笔记中的关键词…"
+            placeholder="搜索关键词…"
           />
           <span>{{ filteredItems.length }} / {{ items.length }} 条</span>
         </div>

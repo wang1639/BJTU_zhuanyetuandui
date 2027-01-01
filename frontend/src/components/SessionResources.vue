@@ -126,7 +126,6 @@ function mediaBadge(): string {
   <section class="resources-panel" aria-labelledby="resources-heading">
     <header class="resources-heading">
       <div>
-        <p class="eyebrow">课堂资源</p>
         <h2 id="resources-heading">材料与视频</h2>
       </div>
     </header>

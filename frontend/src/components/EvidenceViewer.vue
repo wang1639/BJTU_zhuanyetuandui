@@ -111,7 +111,6 @@ function evidenceTime(evidence: Evidence): string {
   <section class="evidence-section" aria-labelledby="evidence-heading">
     <div class="section-heading">
       <div>
-        <p class="eyebrow">回到课堂</p>
         <h3 id="evidence-heading">关联证据</h3>
       </div>
       <span class="panel-meta">{{ evidence.length }} 个来源</span>

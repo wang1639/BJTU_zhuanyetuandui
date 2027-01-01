@@ -194,11 +194,10 @@ watch(() => props.graph, chooseDefaultNode, { immediate: true })
   <section class="panel knowledge-graph-panel" aria-labelledby="knowledge-graph-heading">
     <header class="graph-heading">
       <div>
-        <p class="eyebrow">课件知识图谱</p>
-        <h2 id="knowledge-graph-heading">从 PPT 中提取的知识结构</h2>
+        <h2 id="knowledge-graph-heading">知识图谱</h2>
         <p v-if="graph && graph.nodes.length" class="graph-subtitle">
           <template v-if="graph.source_name">{{ graph.source_name }} · </template>
-          {{ graph.slide_count }} 页课件 · {{ graph.nodes.length }} 个节点 · {{ graph.edges.length }} 条关系
+          {{ graph.slide_count }} 页 · {{ graph.nodes.length }} 个节点 · {{ graph.edges.length }} 条关系
         </p>
       </div>
       <div v-if="graph && graph.nodes.length" class="graph-legend" aria-label="知识图谱图例">
@@ -224,7 +223,7 @@ watch(() => props.graph, chooseDefaultNode, { immediate: true })
           <span class="when-closed">展开知识图谱</span>
           <span class="when-open">收起知识图谱</span>
         </span>
-        <span class="graph-summary-hint">分层布局，点击节点查看课件页码</span>
+        <span class="graph-summary-hint">点击节点查看详情</span>
         <svg class="graph-summary-chevron" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
         </svg>
@@ -293,11 +292,11 @@ watch(() => props.graph, chooseDefaultNode, { immediate: true })
 
             <div v-if="selectedNode.clue_kind === 'gap'" class="graph-signal gap">
               <strong>疑似遗漏</strong>
-              <span>自动分析认为当前笔记可能还没有覆盖这个知识点。</span>
+              <span>当前笔记未覆盖这个知识点。</span>
             </div>
             <div v-else-if="selectedNode.clue_kind === 'recognition'" class="graph-signal linked">
               <strong>关联提示</strong>
-              <span>这个知识点已在当前上传材料中被识别到。</span>
+              <span>当前材料中已识别到这个知识点。</span>
             </div>
 
             <div v-if="selectedNode.pages.length" class="graph-pages">

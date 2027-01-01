@@ -61,8 +61,8 @@ const alignmentReady = computed(
 const steps = computed<PipelineStep[]>(() => {
   const materialCount = props.materials.length + props.mediaLinks.length
   const materialParts: string[] = []
-  if (props.materials.length > 0) materialParts.push(`材料 ${props.materials.length} 份`)
-  if (props.mediaLinks.length > 0) materialParts.push(`视频 ${props.mediaLinks.length} 个`)
+  if (props.materials.length > 0) materialParts.push(`材料 ${props.materials.length}`)
+  if (props.mediaLinks.length > 0) materialParts.push(`视频 ${props.mediaLinks.length}`)
 
   const baseParseDetail = `转写 ${transcriptCount.value} 段 · 课件 ${slideCount.value} 页 · 笔记 ${noteCount.value} 条`
   const recognitionIssueParts: string[] = []
@@ -167,7 +167,7 @@ const steps = computed<PipelineStep[]>(() => {
       state: clueState,
       stateLabel: props.clues.length > 0 ? (gapCount > 0 ? '发现遗漏' : '有提示') : clueState === 'active' ? '分析中' : '待开始',
       detail: props.clues.length > 0
-        ? `疑似遗漏 ${gapCount} 条 · 关联提示 ${props.clues.length - gapCount} 条`
+        ? `疑似遗漏 ${gapCount} · 关联 ${props.clues.length - gapCount}`
         : '暂无自动分析结果',
     },
     {
@@ -187,10 +187,8 @@ const steps = computed<PipelineStep[]>(() => {
   <section class="pipeline-panel" aria-labelledby="pipeline-heading">
     <header class="pipeline-head">
       <div>
-        <p class="eyebrow">自动分析流程</p>
-        <h2 id="pipeline-heading">上传材料后自动完成分析</h2>
+        <h2 id="pipeline-heading">自动分析流程</h2>
       </div>
-      <p class="pipeline-note">系统会自动解析内容、比对笔记遗漏并生成知识图谱，无需先完成回忆或自测。</p>
     </header>
 
     <ol class="pipeline-steps">

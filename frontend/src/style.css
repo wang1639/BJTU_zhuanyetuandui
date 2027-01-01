@@ -3653,7 +3653,6 @@ input:focus-visible {
 
 .graph-node.neighbor:not(.selected) {
   border-color: #9fc8bf;
-  background: #f7fcfb;
 }
 
 .graph-node.selected {
@@ -3899,4 +3898,62 @@ input:focus-visible {
 
 .evidence-video-quote {
   margin-bottom: 12px;
+}
+
+/* ---------- Compact, independently scrollable analysis list ---------- */
+
+.clue-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: min(760px, calc(100vh - 118px));
+  overflow: hidden;
+}
+
+.clue-panel .panel-heading,
+.clue-panel .filter-chips {
+  flex: 0 0 auto;
+}
+
+.clue-stack {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-gutter: stable;
+}
+
+.clue-card {
+  gap: 5px;
+  padding: 10px 11px;
+}
+
+.clue-card-title {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clue-card-reason {
+  font-size: 11px;
+  line-height: 1.45;
+  -webkit-line-clamp: 1;
+}
+
+.clue-card .analysis-badge {
+  padding: 2px 7px;
+  font-size: 10px;
+}
+
+@media (max-width: 980px) {
+  .clue-panel {
+    max-height: none;
+    overflow: visible;
+  }
+
+  .clue-stack {
+    overflow: visible;
+  }
 }

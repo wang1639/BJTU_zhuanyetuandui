@@ -57,10 +57,7 @@ function clearFilter(): void {
 <template>
   <section class="panel clue-panel" aria-labelledby="clue-list-heading">
     <header class="panel-heading">
-      <div>
-        <p class="eyebrow">自动分析结果</p>
-        <h2 id="clue-list-heading">遗漏与关联提示</h2>
-      </div>
+      <h2 id="clue-list-heading">自动分析结果</h2>
       <span class="panel-meta">{{ clues.length }} 条</span>
     </header>
 

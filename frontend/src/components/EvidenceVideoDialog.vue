@@ -31,7 +31,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
       >
         <header class="upload-head">
           <div>
-            <p class="eyebrow">回到课堂视频</p>
             <h2 id="evidence-video-heading">{{ target.title }}</h2>
           </div>
           <button

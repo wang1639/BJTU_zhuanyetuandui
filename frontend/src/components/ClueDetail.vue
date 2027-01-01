@@ -23,7 +23,6 @@ const loadError = ref('')
 let loadSequence = 0
 
 const isGap = computed(() => clue.value?.id.startsWith('gap-') ?? false)
-const suggestion = computed(() => clue.value?.prompt.replace(/^请回忆/, '建议复习') ?? '')
 
 function focusTimeOf(evidence: Evidence[]): number | null {
   const transcript = evidence.find(
@@ -89,7 +88,6 @@ watch(() => props.clueId, loadDetail, { immediate: true })
     <template v-else-if="clue">
       <header class="detail-head">
         <div>
-          <p class="eyebrow">自动分析结果</p>
           <h2 id="clue-detail-heading">{{ clue.knowledge_point }}</h2>
           <div class="detail-tags">
             <span :class="['analysis-badge', isGap ? 'gap' : 'link']">
@@ -102,18 +100,8 @@ watch(() => props.clueId, loadDetail, { immediate: true })
         </div>
       </header>
 
-      <section class="analysis-suggestion" aria-labelledby="suggestion-heading">
-        <p class="eyebrow">分析建议</p>
-        <h3 id="suggestion-heading">{{ suggestion }}</h3>
-      </section>
-
       <section class="reason-card" aria-labelledby="reason-heading">
-        <div class="section-heading">
-          <div>
-            <p class="eyebrow">系统判断依据</p>
-            <h3 id="reason-heading">为什么分析出这一项</h3>
-          </div>
-        </div>
+        <h3 id="reason-heading">判断依据</h3>
         <p>{{ clue.reason }}</p>
       </section>
 
