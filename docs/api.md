@@ -411,6 +411,12 @@ OCR 还返回 `material_id`、`image_url`、`recognized_text`、`corrected_text`
 }
 ~~~
 
+## 19. `GET /api/sessions/{session_id}/knowledge-graph`
+
+返回当前课次的知识图谱。`source_name` 是课件文件名，`slide_count` 是已解析课件页数。`nodes` 包含 `id`、`label`、`kind`（`root` / `group` / `concept` / `detail`）、`description`、`pages`（课件页码）、`level`、`order`、`knowledge_point_id` 和 `clue_kind`（`gap` 表示疑似遗漏，`recognition` 表示有关联提示）。`edges` 使用 `source`、`target`、`relation` 描述节点关系。操作系统课程会按课件中的章节标题、术语和知识点组织知识结构；其他课程返回当前课程知识点与课件的通用关系图。
+
+自动分析结果页面直接展示 `GET /api/review-clues/{clue_id}` 的判断理由与证据，不再要求先提交回忆。`PATCH /api/review-clues/{clue_id}` 及其状态字段仍保留，用于兼容已有数据和后续可选操作。
+
 ## 统一错误响应
 
 所有错误沿用以下对象格式。按 `code` 分支，`detail` 用于直接展示。

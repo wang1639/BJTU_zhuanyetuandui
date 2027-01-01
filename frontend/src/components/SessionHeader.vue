@@ -7,7 +7,6 @@ defineProps<{
   session: Session
   courseName: string
   totalClues: number
-  processedClues: number
   reanalyzing: boolean
 }>()
 
@@ -28,7 +27,7 @@ const emit = defineEmits<{
         <span class="current">{{ session.title }}</span>
       </nav>
 
-      <p class="eyebrow">课次复盘</p>
+      <p class="eyebrow">课堂材料自动分析</p>
       <h1 id="session-title">{{ session.title }}</h1>
 
       <div class="session-meta">
@@ -47,17 +46,17 @@ const emit = defineEmits<{
     </div>
 
     <div class="session-hero-side">
-      <div class="session-progress" aria-label="线索处理进度">
-        <span class="progress-caption">本次复盘进度</span>
-        <strong>{{ processedClues }}<small> / {{ totalClues }}</small></strong>
-        <span class="progress-sub">条线索已处理</span>
+      <div class="session-progress" aria-label="自动分析结果">
+        <span class="progress-caption">自动分析结果</span>
+        <strong>{{ totalClues }}<small> 条</small></strong>
+        <span class="progress-sub">疑似遗漏与关联提示</span>
       </div>
       <div class="session-hero-actions">
         <button
           type="button"
           class="button button-secondary upload-trigger"
           :disabled="reanalyzing"
-          title="复用现有 OCR 和视频转写结果，重新解析现有文件并重建复习线索"
+          title="复用现有 OCR 和视频转写结果，重新解析现有文件并重建自动分析结果"
           @click="emit('reanalyze')"
         >
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">

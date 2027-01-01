@@ -8,6 +8,7 @@ from ..database import get_session
 from ..models import ClassSession, Material, Note, OCRResult
 from ..models.schemas import (
     ErrorResponse,
+    KnowledgeGraphResponse,
     MaterialListItem,
     MaterialResponse,
     MaterialType,
@@ -16,6 +17,7 @@ from ..models.schemas import (
     TimelineResponse,
 )
 from ..services.materials import delete_material, material_file_url, save_material
+from ..services.knowledge_graph import build_knowledge_graph
 from ..services.reanalysis import reanalyze_session
 from ..services.timeline import build_timeline
 from .openapi import KNOWLEDGE_POINT_ID, SessionIdPath, json_example, not_found
@@ -123,6 +125,19 @@ def delete_session_material(
 def reanalyze_session_materials(session_id: ResourceId, db: DatabaseSession) -> ReanalysisResponse:
     require_class_session(db, session_id)
     return reanalyze_session(db, session_id)
+
+
+@router.get(
+    "/{session_id}/knowledge-graph",
+    summary="获取课件知识图谱",
+    description="根据当前课次已解析的课件页面和知识点生成概念图谱；知识点会标记疑似遗漏或关联来源。",
+    responses={404: {"model": ErrorResponse}},
+)
+def get_session_knowledge_graph(
+    session_id: ResourceId, db: DatabaseSession,
+) -> KnowledgeGraphResponse:
+    require_class_session(db, session_id)
+    return build_knowledge_graph(db, session_id)
 
 
 @router.get(

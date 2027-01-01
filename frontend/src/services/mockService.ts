@@ -2,6 +2,8 @@ import type {
   Course,
   CourseCreateInput,
   EvidenceSummary,
+  KnowledgeGraph,
+  KnowledgeGraphNode,
   MaterialItem,
   MaterialType,
   MediaLink,
@@ -418,6 +420,38 @@ const mockService: ReviewService = {
       notes: materials.filter((item) => item.type === 'note' && item.status === 'completed').length,
       clues_created: 0,
       clues_removed: 0,
+    }
+  },
+
+  async getKnowledgeGraph(sessionId): Promise<KnowledgeGraph> {
+    await wait(200)
+    if (!sessionExists(sessionId)) throw new ApiError('课次不存在', 'SESSION_NOT_FOUND', 404)
+    let courseId = ''
+    for (const [id, sessions] of Object.entries(mockSessionsByCourse)) {
+      if (sessions.some((session) => session.id === sessionId)) {
+        courseId = id
+        break
+      }
+    }
+    const points = mockKnowledgePoints.filter((point) => point.course_id === courseId)
+    const rootId = 'graph-mock-root'
+    const nodes: KnowledgeGraphNode[] = [
+      {
+        id: rootId, label: '本课知识', kind: 'root',
+        description: 'Mock 模式下的课程知识图谱。', pages: [],
+        level: 0, order: 0, knowledge_point_id: null, clue_kind: null,
+      },
+      ...points.map((point, index) => ({
+        id: point.id, label: point.name, kind: 'concept' as const,
+        description: '课程知识点。', pages: [],
+        level: 1, order: index, knowledge_point_id: point.id, clue_kind: null,
+      })),
+    ]
+    return {
+      nodes,
+      edges: points.map((point) => ({ source: rootId, target: point.id, relation: '包含' })),
+      slide_count: 0,
+      source_name: null,
     }
   },
 

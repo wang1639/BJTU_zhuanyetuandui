@@ -437,6 +437,31 @@ class ReanalysisResponse(Schema):
     clues_removed: int
 
 
+class KnowledgeGraphNode(Schema):
+    id: Text
+    label: Text
+    kind: Literal["root", "group", "concept", "detail"]
+    description: Text
+    pages: list[int] = []
+    level: int
+    order: int
+    knowledge_point_id: ResourceId | None = None
+    clue_kind: Literal["gap", "recognition"] | None = None
+
+
+class KnowledgeGraphEdge(Schema):
+    source: Text
+    target: Text
+    relation: Text
+
+
+class KnowledgeGraphResponse(Schema):
+    nodes: list[KnowledgeGraphNode]
+    edges: list[KnowledgeGraphEdge]
+    slide_count: int = 0
+    source_name: Text | None = None
+
+
 class ErrorResponse(Schema):
     detail: Text
     code: Text

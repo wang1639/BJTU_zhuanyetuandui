@@ -107,7 +107,7 @@ function evidenceTime(evidence: Evidence): string {
     </div>
 
     <div v-if="evidence.length === 0" class="empty-inline warning-inline">
-      <p>这条线索暂时缺少可用证据。</p>
+      <p>这条分析结果暂时缺少可用证据。</p>
       <small>缺少来源时请人工核对，不把它当作确定结论。</small>
     </div>
 

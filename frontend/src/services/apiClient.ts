@@ -3,6 +3,7 @@ import type {
   Course,
   CourseCreateInput,
   KnowledgePoint,
+  KnowledgeGraph,
   MaterialItem,
   MaterialType,
   MaterialUploadResponse,
@@ -199,6 +200,9 @@ export const apiClient = {
     request<ReanalysisResult>(`/sessions/${encodeId(sessionId)}/reanalyze`, {
       method: 'POST',
     }),
+
+  getKnowledgeGraph: (sessionId: string) =>
+    request<KnowledgeGraph>(`/sessions/${encodeId(sessionId)}/knowledge-graph`),
 
   listMaterials: (sessionId: string) =>
     request<MaterialItem[]>(`/sessions/${encodeId(sessionId)}/materials`),

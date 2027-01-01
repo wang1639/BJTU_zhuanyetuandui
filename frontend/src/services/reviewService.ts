@@ -2,6 +2,7 @@ import type {
   Course,
   CourseCreateInput,
   KnowledgePoint,
+  KnowledgeGraph,
   MaterialItem,
   MaterialType,
   MaterialUploadResponse,
@@ -31,6 +32,7 @@ export interface ReviewService {
   createSession(courseId: string, input: SessionCreateInput): Promise<Session>
   listTimeline(sessionId: string): Promise<TimelineItem[]>
   reanalyzeSession(sessionId: string): Promise<ReanalysisResult>
+  getKnowledgeGraph(sessionId: string): Promise<KnowledgeGraph>
   listMaterials(sessionId: string): Promise<MaterialItem[]>
   deleteMaterial(sessionId: string, materialId: string): Promise<void>
   listMediaLinks(sessionId: string): Promise<MediaLink[]>

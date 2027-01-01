@@ -950,3 +950,17 @@ def test_reanalyze_rebuilds_generated_clues_and_reparses_stored_files(client, db
     clue_ids = {item["id"] for item in client.get(LIST_URL).json()}
     assert gap["id"] in clue_ids
     assert {"clue-ds-traversal", "clue-ds-recursion"} <= clue_ids
+
+
+def test_knowledge_graph_returns_connected_nodes_and_slide_source(client, db_engine):
+    import_sample(db_engine)
+    response = client.get(f"/api/sessions/{SESSION_ID}/knowledge-graph")
+    assert response.status_code == 200
+    graph = response.json()
+    assert graph["slide_count"] >= 1
+    assert graph["source_name"] == "binary-tree.pdf"
+    labels = {node["label"] for node in graph["nodes"]}
+    assert {"数据结构", "二叉树的遍历"} <= labels
+    node_ids = {node["id"] for node in graph["nodes"]}
+    assert graph["edges"]
+    assert all(edge["source"] in node_ids and edge["target"] in node_ids for edge in graph["edges"])

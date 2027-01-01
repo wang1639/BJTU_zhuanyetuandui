@@ -151,6 +151,33 @@ export interface ReanalysisResult {
   clues_removed: number
 }
 
+export type KnowledgeGraphNodeKind = 'root' | 'group' | 'concept' | 'detail'
+
+export interface KnowledgeGraphNode {
+  id: string
+  label: string
+  kind: KnowledgeGraphNodeKind
+  description: string
+  pages: number[]
+  level: number
+  order: number
+  knowledge_point_id: string | null
+  clue_kind: 'gap' | 'recognition' | null
+}
+
+export interface KnowledgeGraphEdge {
+  source: string
+  target: string
+  relation: string
+}
+
+export interface KnowledgeGraph {
+  nodes: KnowledgeGraphNode[]
+  edges: KnowledgeGraphEdge[]
+  slide_count: number
+  source_name: string | null
+}
+
 export interface MaterialItem {
   material_id: string
   type: MaterialType

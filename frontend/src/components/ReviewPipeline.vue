@@ -26,7 +26,8 @@ const props = defineProps<{
   timeline: TimelineItem[]
   clues: ReviewClueListItem[]
   knowledgePoints: KnowledgePoint[]
-  processedCount: number
+  graphNodeCount: number
+  graphEdgeCount: number
   recognitionActiveCount: number
   recognitionFailedCount: number
   recognitionReviewCount: number
@@ -135,12 +136,8 @@ const steps = computed<PipelineStep[]>(() => {
     : parsingStarted
       ? 'active'
       : 'pending'
-
-  const feedbackState: StepState = props.clues.length === 0
-    ? 'pending'
-    : props.processedCount >= props.clues.length
-      ? 'done'
-      : 'active'
+  const gapCount = props.clues.filter((clue) => clue.id.startsWith('gap-')).length
+  const graphState: StepState = props.graphNodeCount > 0 ? 'done' : parsingStarted ? 'active' : 'pending'
 
   return [
     {
@@ -166,22 +163,21 @@ const steps = computed<PipelineStep[]>(() => {
     },
     {
       key: 'clues',
-      title: '复习线索生成',
+      title: '遗漏分析',
       state: clueState,
-      stateLabel: props.clues.length > 0 ? '已生成' : clueState === 'active' ? '待生成' : '待开始',
-      detail: props.clues.length > 0 ? `已生成 ${props.clues.length} 条建议复核` : '暂无线索',
+      stateLabel: props.clues.length > 0 ? (gapCount > 0 ? '发现遗漏' : '有提示') : clueState === 'active' ? '分析中' : '待开始',
+      detail: props.clues.length > 0
+        ? `疑似遗漏 ${gapCount} 条 · 关联提示 ${props.clues.length - gapCount} 条`
+        : '暂无自动分析结果',
     },
     {
-      key: 'feedback',
-      title: '学生复习反馈',
-      state: feedbackState,
-      stateLabel:
-        props.clues.length === 0
-          ? '待开始'
-          : feedbackState === 'done'
-            ? '已完成'
-            : '进行中',
-      detail: `${props.processedCount} / ${props.clues.length} 条已处理`,
+      key: 'graph',
+      title: '知识图谱',
+      state: graphState,
+      stateLabel: props.graphNodeCount > 0 ? '已生成' : graphState === 'active' ? '待生成' : '待开始',
+      detail: props.graphNodeCount > 0
+        ? `${props.graphNodeCount} 个概念 · ${props.graphEdgeCount} 条关系`
+        : '等待课件解析后生成',
     },
   ]
 })
@@ -191,10 +187,10 @@ const steps = computed<PipelineStep[]>(() => {
   <section class="pipeline-panel" aria-labelledby="pipeline-heading">
     <header class="pipeline-head">
       <div>
-        <p class="eyebrow">复盘流程</p>
-        <h2 id="pipeline-heading">从课堂材料到复习反馈</h2>
+        <p class="eyebrow">自动分析流程</p>
+        <h2 id="pipeline-heading">上传材料后自动完成分析</h2>
       </div>
-      <p class="pipeline-note">以知识点与时间轴为锚点，关联课堂讲解、课件页和笔记；线索只是建议，不自动判定是否掌握。</p>
+      <p class="pipeline-note">系统会自动解析内容、比对笔记遗漏并生成知识图谱，无需先完成回忆或自测。</p>
     </header>
 
     <ol class="pipeline-steps">

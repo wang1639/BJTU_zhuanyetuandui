@@ -8,7 +8,8 @@ const baseProps = {
   timeline: [],
   clues: [],
   knowledgePoints: [],
-  processedCount: 0,
+  graphNodeCount: 0,
+  graphEdgeCount: 0,
   recognitionActiveCount: 0,
   recognitionFailedCount: 0,
   recognitionReviewCount: 0,
@@ -22,7 +23,7 @@ describe('ReviewPipeline', () => {
     expect(wrapper.findAll('.pipeline-step')).toHaveLength(5)
     expect(wrapper.findAll('.pipeline-step')[0]?.text()).toContain('待导入')
     expect(wrapper.findAll('.pipeline-step')[1]?.text()).toContain('待开始')
-    expect(wrapper.text()).toContain('学生复习反馈')
+    expect(wrapper.findAll('.pipeline-step')[4]?.text()).toContain('知识图谱')
   })
 
   it('shows OCR / video recognition progress in the parsing stage', () => {
@@ -124,5 +125,31 @@ describe('ReviewPipeline', () => {
     const parse = wrapper.findAll('.pipeline-step')[1]?.text()
     expect(parse).toContain('1 份材料等待后端解析')
     expect(parse).toContain('1 项识别失败')
+  })
+
+  it('shows automatic analysis and knowledge graph results without a feedback step', () => {
+    const wrapper = mount(ReviewPipeline, {
+      props: {
+        ...baseProps,
+        knowledgePoints: [{ id: 'kp-1', name: '进程', course_id: 'course-1', chapter_id: null }],
+        clues: [
+          {
+            id: 'gap-1',
+            clue: '请回忆「进程」的核心要点。',
+            reason: '当前笔记中没有找到相关内容。',
+            status: 'pending',
+            evidence_summary: { transcript: 1, slide: 0, note: 0, question_mark: 0 },
+          },
+        ],
+        graphNodeCount: 29,
+        graphEdgeCount: 33,
+      },
+    })
+    const steps = wrapper.findAll('.pipeline-step')
+    expect(steps[3]?.text()).toContain('遗漏分析')
+    expect(steps[3]?.text()).toContain('疑似遗漏 1 条')
+    expect(steps[4]?.text()).toContain('已生成')
+    expect(steps[4]?.text()).toContain('29 个概念')
+    expect(wrapper.text()).not.toContain('学生复习反馈')
   })
 })

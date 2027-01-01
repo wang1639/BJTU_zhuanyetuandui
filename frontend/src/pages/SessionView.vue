@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import ClueDetail from '../components/ClueDetail.vue'
 import ClueList from '../components/ClueList.vue'
+import KnowledgeGraphPanel from '../components/KnowledgeGraphPanel.vue'
 import MaterialUploader from '../components/MaterialUploader.vue'
 import ReviewPipeline from '../components/ReviewPipeline.vue'
 import SessionHeader from '../components/SessionHeader.vue'
@@ -10,13 +11,12 @@ import SessionResources from '../components/SessionResources.vue'
 import TimelinePanel from '../components/TimelinePanel.vue'
 import { reviewService } from '../services'
 import type {
-  ClueStatus,
   Course,
+  KnowledgeGraph,
   KnowledgePoint,
   MaterialItem,
   MediaLink,
   OcrTask,
-  ReviewClue,
   ReviewClueListItem,
   Session,
   TimelineItem,
@@ -43,7 +43,9 @@ const ocrTasks = ref<Record<string, OcrTask>>({})
 const videoTasks = ref<Record<string, VideoTranscriptTask>>({})
 const knowledgePoints = ref<KnowledgePoint[]>([])
 const allClues = ref<ReviewClueListItem[]>([])
-const filterStatus = ref<ClueStatus | 'all'>('all')
+const knowledgeGraph = ref<KnowledgeGraph | null>(null)
+const graphError = ref('')
+const filterKind = ref<'all' | 'gap' | 'link'>('all')
 const selectedClueId = ref<string | null>(null)
 const activeTime = ref<number | null>(null)
 const pageLoading = ref(true)
@@ -59,13 +61,11 @@ let recognitionTimer: number | null = null
 let recognitionPolling = false
 
 const filteredClues = computed(() =>
-  filterStatus.value === 'all'
+  filterKind.value === 'all'
     ? allClues.value
-    : allClues.value.filter((clue) => clue.status === filterStatus.value),
-)
-
-const processedClues = computed(
-  () => allClues.value.filter((clue) => clue.status !== 'pending').length,
+    : filterKind.value === 'gap'
+      ? allClues.value.filter((clue) => clue.id.startsWith('gap-'))
+      : allClues.value.filter((clue) => !clue.id.startsWith('gap-')),
 )
 
 const pendingMaterialCount = computed(
@@ -115,9 +115,11 @@ function evidenceCount(clue: ReviewClueListItem): number {
 }
 
 function pickDefaultClue(): string | null {
-  const pending = allClues.value.filter((clue) => clue.status === 'pending')
-  const candidates = pending.length > 0 ? pending : allClues.value
-  return [...candidates].sort((a, b) => evidenceCount(b) - evidenceCount(a))[0]?.id ?? null
+  return [...allClues.value]
+    .sort((a, b) =>
+      Number(b.id.startsWith('gap-')) - Number(a.id.startsWith('gap-'))
+      || evidenceCount(b) - evidenceCount(a))
+    [0]?.id ?? null
 }
 
 function isImageNoteMaterial(material: MaterialItem): boolean {
@@ -184,13 +186,22 @@ function ensureRecognitionPolling(): void {
 }
 
 async function refreshRecognitionContent(): Promise<void> {
+  const targetSession = sessionId.value
   try {
-    const [loadedTimeline, loadedClues] = await Promise.all([
-      reviewService.listTimeline(sessionId.value),
-      reviewService.listReviewClues(sessionId.value),
+    const [loadedTimeline, loadedClues, loadedGraph] = await Promise.all([
+      reviewService.listTimeline(targetSession),
+      reviewService.listReviewClues(targetSession),
+      reviewService.getKnowledgeGraph(targetSession).catch(() => null),
     ])
+    if (targetSession !== sessionId.value) return
     timeline.value = loadedTimeline
     allClues.value = loadedClues
+    if (loadedGraph) {
+      knowledgeGraph.value = loadedGraph
+      graphError.value = ''
+    } else if (!knowledgeGraph.value) {
+      graphError.value = '知识图谱暂时无法生成，可点击「重新分析」重试。'
+    }
     if (!selectedClueId.value || !loadedClues.some((clue) => clue.id === selectedClueId.value)) {
       selectedClueId.value = pickDefaultClue()
     }
@@ -370,17 +381,21 @@ async function loadPage(): Promise<void> {
   recognitionActionError.value = ''
   analysisNotice.value = ''
   analysisError.value = ''
+  knowledgeGraph.value = null
+  graphError.value = ''
+  filterKind.value = 'all'
   ocrTasks.value = {}
   videoTasks.value = {}
   try {
     const { foundCourse, foundSession } = await resolveSession()
-    const [loadedTimeline, loadedClues, loadedMaterials, loadedMediaLinks, loadedKnowledgePoints] =
+    const [loadedTimeline, loadedClues, loadedMaterials, loadedMediaLinks, loadedKnowledgePoints, loadedGraph] =
       await Promise.all([
         reviewService.listTimeline(sessionId.value),
         reviewService.listReviewClues(sessionId.value),
         reviewService.listMaterials(sessionId.value),
         reviewService.listMediaLinks(sessionId.value),
         reviewService.listKnowledgePoints({ course_id: foundCourse.id }),
+        reviewService.getKnowledgeGraph(sessionId.value).catch(() => null),
       ])
     const loadedRecognition = await loadRecognitionTasks(loadedMaterials, loadedMediaLinks)
     if (sequence !== loadSequence) return
@@ -394,6 +409,8 @@ async function loadPage(): Promise<void> {
     ocrTasks.value = loadedRecognition.ocr
     videoTasks.value = loadedRecognition.video
     knowledgePoints.value = loadedKnowledgePoints
+    knowledgeGraph.value = loadedGraph
+    graphError.value = loadedGraph ? '' : '知识图谱暂时无法生成，可点击「重新分析」重试。'
     activeTime.value = null
 
     if (!selectedClueId.value || !loadedClues.some((clue) => clue.id === selectedClueId.value)) {
@@ -417,19 +434,6 @@ async function loadPage(): Promise<void> {
   } finally {
     if (sequence === loadSequence) pageLoading.value = false
   }
-}
-
-function handleClueUpdated(updated: ReviewClue): void {
-  allClues.value = allClues.value.map((item) =>
-    item.id === updated.id
-      ? {
-          ...item,
-          clue: updated.prompt,
-          reason: updated.reason,
-          status: updated.status,
-        }
-      : item,
-  )
 }
 
 function handleFocus(time: number | null): void {
@@ -496,7 +500,7 @@ onBeforeUnmount(stopRecognitionPolling)
         <div class="skeleton skeleton-panel tall"></div>
         <div class="skeleton skeleton-panel tall"></div>
       </div>
-      <p class="loading-caption">正在整理这节课的时间轴与复习线索…</p>
+      <p class="loading-caption">正在自动分析课堂材料并生成知识图谱…</p>
     </div>
 
     <section v-else-if="pageError" class="state-card" role="alert">
@@ -514,7 +518,6 @@ onBeforeUnmount(stopRecognitionPolling)
         :session="session"
         :course-name="course.name"
         :total-clues="allClues.length"
-        :processed-clues="processedClues"
         :reanalyzing="reanalyzing"
         @reanalyze="handleReanalyze"
         @upload="openUpload"
@@ -535,7 +538,8 @@ onBeforeUnmount(stopRecognitionPolling)
         :timeline="timeline"
         :clues="allClues"
         :knowledge-points="knowledgePoints"
-        :processed-count="processedClues"
+        :graph-node-count="knowledgeGraph?.nodes.length ?? 0"
+        :graph-edge-count="knowledgeGraph?.edges.length ?? 0"
         :recognition-active-count="recognitionActiveCount"
         :recognition-failed-count="recognitionFailedCount"
         :recognition-review-count="recognitionReviewCount"
@@ -558,23 +562,24 @@ onBeforeUnmount(stopRecognitionPolling)
         @clear-action-error="recognitionActionError = ''"
       />
 
+      <KnowledgeGraphPanel :graph="knowledgeGraph" :error="graphError" />
+
       <div class="review-layout">
         <ClueList
           :clues="filteredClues"
           :all-clues="allClues"
           :selected-id="selectedClueId"
-          :filter-status="filterStatus"
+          :filter-kind="filterKind"
           :pending-material-count="pendingMaterialCount"
           :recognition-active-count="recognitionActiveCount"
           :recognition-failed-count="recognitionFailedCount"
           @select="selectedClueId = $event"
-          @filter="filterStatus = $event"
+          @filter="filterKind = $event"
         />
 
         <ClueDetail
           :key="`${selectedClueId ?? 'none'}-${detailKey}`"
           :clue-id="selectedClueId"
-          @updated="handleClueUpdated"
           @focus="handleFocus"
         />
 

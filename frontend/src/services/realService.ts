@@ -15,6 +15,8 @@ export const realService: ReviewService = {
 
   reanalyzeSession: (sessionId) => apiClient.reanalyzeSession(sessionId),
 
+  getKnowledgeGraph: (sessionId) => apiClient.getKnowledgeGraph(sessionId),
+
   listMaterials: (sessionId) => apiClient.listMaterials(sessionId),
 
   deleteMaterial: (sessionId, materialId) => apiClient.deleteMaterial(sessionId, materialId),
