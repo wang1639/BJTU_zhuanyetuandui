@@ -27,6 +27,7 @@ const emit = defineEmits<{
   'delete-media-link': [link: MediaLink]
   'start-transcription': [linkId: string]
   'cancel-transcription': [linkId: string]
+  'open-timeline': []
   'ocr-updated': [task: OcrTask]
   'clear-action-error': []
 }>()
@@ -246,7 +247,12 @@ function mediaBadge(): string {
       </div>
 
       <div v-if="mediaLinks.length > 0" class="resource-group">
-        <span class="resource-group-label">视频 {{ mediaLinks.length }}</span>
+        <div class="resource-group-head">
+          <span class="resource-group-label">视频 {{ mediaLinks.length }}</span>
+          <button type="button" class="text-button timeline-open-button" @click="emit('open-timeline')">
+            查看时间轴
+          </button>
+        </div>
         <div class="media-list">
           <article v-for="link in mediaLinks" :key="link.id" class="media-card">
             <header class="media-head">

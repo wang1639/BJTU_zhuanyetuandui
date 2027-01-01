@@ -11,6 +11,7 @@
     "type-check": "vue-tsc -b"
   },
   "dependencies": {
+    "@dagrejs/dagre": "^3.1.5",
     "@vitejs/plugin-vue": "latest",
     "hls.js": "^1.7.5",
     "typescript": "latest",

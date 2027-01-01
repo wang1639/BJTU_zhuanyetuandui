@@ -3,12 +3,13 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import ClueDetail from '../components/ClueDetail.vue'
 import ClueList from '../components/ClueList.vue'
+import EvidenceVideoDialog from '../components/EvidenceVideoDialog.vue'
 import KnowledgeGraphPanel from '../components/KnowledgeGraphPanel.vue'
 import MaterialUploader from '../components/MaterialUploader.vue'
 import ReviewPipeline from '../components/ReviewPipeline.vue'
 import SessionHeader from '../components/SessionHeader.vue'
 import SessionResources from '../components/SessionResources.vue'
-import TimelinePanel from '../components/TimelinePanel.vue'
+import TimelineDialog from '../components/TimelineDialog.vue'
 import { reviewService } from '../services'
 import type {
   Course,
@@ -20,6 +21,8 @@ import type {
   ReviewClueListItem,
   Session,
   TimelineItem,
+  TranscriptEvidence,
+  VideoPlaybackTarget,
   VideoTranscriptTask,
 } from '../types'
 import { errorMessage } from '../utils/errors'
@@ -51,6 +54,8 @@ const activeTime = ref<number | null>(null)
 const pageLoading = ref(true)
 const pageError = ref('')
 const uploadOpen = ref(false)
+const timelineOpen = ref(false)
+const videoPreview = ref<VideoPlaybackTarget | null>(null)
 const recognitionActionError = ref('')
 const reanalyzing = ref(false)
 const analysisNotice = ref('')
@@ -59,6 +64,7 @@ const detailKey = ref(0)
 let loadSequence = 0
 let recognitionTimer: number | null = null
 let recognitionPolling = false
+let videoPreviewKey = 0
 
 const filteredClues = computed(() =>
   filterKind.value === 'all'
@@ -381,6 +387,8 @@ async function loadPage(): Promise<void> {
   recognitionActionError.value = ''
   analysisNotice.value = ''
   analysisError.value = ''
+  timelineOpen.value = false
+  videoPreview.value = null
   knowledgeGraph.value = null
   graphError.value = ''
   filterKind.value = 'all'
@@ -440,8 +448,57 @@ function handleFocus(time: number | null): void {
   activeTime.value = time
 }
 
-function seek(time: number): void {
+function openTimeline(): void {
+  timelineOpen.value = true
+}
+
+function openTimelineAt(time: number): void {
   activeTime.value = time
+  timelineOpen.value = true
+}
+
+function openVideoPreview(url: string, title: string, startTime: number, endTime: number | null, text: string): void {
+  videoPreviewKey += 1
+  videoPreview.value = {
+    key: videoPreviewKey,
+    url,
+    title,
+    startTime,
+    endTime,
+    text,
+  }
+}
+
+function playEvidenceVideo(evidence: TranscriptEvidence): void {
+  const startTime = evidence.start_time
+  if (startTime === null) return
+  const link = evidence.media_link_id
+    ? mediaLinks.value.find((item) => item.id === evidence.media_link_id)
+    : undefined
+  const url = evidence.video_url || link?.url
+  if (!url) {
+    openTimelineAt(startTime)
+    return
+  }
+  openVideoPreview(
+    url, link?.title ?? '课堂视频', startTime, evidence.end_time, evidence.text,
+  )
+}
+
+function handleTimelineSeek(time: number): void {
+  activeTime.value = time
+  const item = timeline.value.find(
+    (row) => row.start_time === time && Boolean(row.media_link_id || row.video_url),
+  )
+  const link = item?.media_link_id
+    ? mediaLinks.value.find((candidate) => candidate.id === item.media_link_id)
+    : undefined
+  const url = item?.video_url || link?.url
+  if (!item || !url || item.start_time === null) return
+  timelineOpen.value = false
+  openVideoPreview(
+    url, link?.title ?? '课堂视频', item.start_time, item.end_time, item.transcript ?? '',
+  )
 }
 
 function openUpload(): void {
@@ -558,6 +615,7 @@ onBeforeUnmount(stopRecognitionPolling)
         @delete-media-link="handleDeleteMediaLink"
         @start-transcription="handleStartTranscription"
         @cancel-transcription="handleCancelTranscription"
+        @open-timeline="openTimeline"
         @ocr-updated="handleOcrUpdated"
         @clear-action-error="recognitionActionError = ''"
       />
@@ -581,16 +639,8 @@ onBeforeUnmount(stopRecognitionPolling)
           :key="`${selectedClueId ?? 'none'}-${detailKey}`"
           :clue-id="selectedClueId"
           @focus="handleFocus"
-        />
-
-        <TimelinePanel
-          :items="timeline"
-          :active-time="activeTime"
-          :pending-material-count="pendingMaterialCount"
-          :recognition-active-count="recognitionActiveCount"
-          :recognition-failed-count="recognitionFailedCount"
-          :unstarted-video-count="unstartedVideoCount"
-          @seek="seek"
+          @play-video="playEvidenceVideo"
+          @open-timeline="openTimelineAt"
         />
       </div>
 
@@ -605,6 +655,20 @@ onBeforeUnmount(stopRecognitionPolling)
         @uploaded="handleUploaded"
         @media-created="handleMediaCreated"
       />
+
+      <TimelineDialog
+        v-if="timelineOpen"
+        :items="timeline"
+        :active-time="activeTime"
+        :pending-material-count="pendingMaterialCount"
+        :recognition-active-count="recognitionActiveCount"
+        :recognition-failed-count="recognitionFailedCount"
+        :unstarted-video-count="unstartedVideoCount"
+        @seek="handleTimelineSeek"
+        @close="timelineOpen = false"
+      />
+
+      <EvidenceVideoDialog :target="videoPreview" @close="videoPreview = null" />
     </template>
   </div>
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { reviewService } from '../services'
-import type { Evidence, ReviewClue } from '../types'
+import type { Evidence, ReviewClue, TranscriptEvidence } from '../types'
 import { errorMessage } from '../utils/errors'
 import { formatConfidence } from '../utils/format'
 import EvidenceViewer from './EvidenceViewer.vue'
@@ -12,6 +12,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   focus: [time: number | null]
+  'play-video': [evidence: TranscriptEvidence]
+  'open-timeline': [time: number]
 }>()
 
 const clue = ref<ReviewClue | null>(null)
@@ -120,7 +122,11 @@ watch(() => props.clueId, loadDetail, { immediate: true })
         <p>{{ clue.modified_text }}</p>
       </div>
 
-      <EvidenceViewer :evidence="clue.evidence" @focus="emit('focus', $event)" />
+      <EvidenceViewer
+        :evidence="clue.evidence"
+        @play-video="emit('play-video', $event)"
+        @open-timeline="emit('open-timeline', $event)"
+      />
     </template>
   </section>
 </template>

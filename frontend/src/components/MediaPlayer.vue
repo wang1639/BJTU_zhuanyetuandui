@@ -2,15 +2,19 @@
 import type HlsType from 'hls.js'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   url: string
   title: string
-}>()
+  startTime?: number | null
+}>(), {
+  startTime: null,
+})
 
 const videoEl = ref<HTMLVideoElement | null>(null)
 const error = ref('')
 let hls: HlsType | null = null
 let setupSequence = 0
+let pendingSeek: number | null = null
 
 function isHlsUrl(url: string): boolean {
   return /\.m3u8(?:[?#]|$)/i.test(url)
@@ -29,6 +33,7 @@ function cleanup(): void {
 
 async function setup(): Promise<void> {
   const sequence = ++setupSequence
+  pendingSeek = props.startTime
   error.value = ''
   cleanup()
   await nextTick()
@@ -79,7 +84,29 @@ function onMediaError(): void {
   }
 }
 
+function applyStartTime(): void {
+  const video = videoEl.value
+  if (!video || pendingSeek === null || video.readyState < 1) return
+  const duration = Number.isFinite(video.duration) ? video.duration : null
+  const target = duration !== null && pendingSeek >= duration
+    ? Math.max(0, duration - 0.1)
+    : Math.max(0, pendingSeek)
+  pendingSeek = null
+  try {
+    video.currentTime = target
+  } catch {
+    return
+  }
+  void video.play().catch(() => {
+    // 浏览器可能阻止自动播放，保留视频控件供用户手动继续。
+  })
+}
+
 watch(() => props.url, setup)
+watch(() => props.startTime, (value) => {
+  pendingSeek = value
+  applyStartTime()
+})
 onMounted(setup)
 onBeforeUnmount(() => {
   setupSequence += 1
@@ -96,6 +123,8 @@ onBeforeUnmount(() => {
       playsinline
       preload="metadata"
       :aria-label="`播放 ${title}`"
+      @loadedmetadata="applyStartTime"
+      @canplay="applyStartTime"
       @error="onMediaError"
     ></video>
     <p v-if="error" class="media-error" role="alert">{{ error }}</p>

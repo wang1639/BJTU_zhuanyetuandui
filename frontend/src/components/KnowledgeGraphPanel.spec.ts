@@ -32,21 +32,25 @@ const graph: KnowledgeGraph = {
 }
 
 describe('KnowledgeGraphPanel', () => {
-  it('draws slide-derived nodes and defaults to a suspected omission', () => {
+  it('keeps the graph collapsed by default and shows the root overview', () => {
     const wrapper = mount(KnowledgeGraphPanel, { props: { graph, error: '' } })
     expect(wrapper.findAll('.graph-node')).toHaveLength(4)
     expect(wrapper.findAll('.graph-edge')).toHaveLength(3)
     expect(wrapper.text()).toContain('68 页课件')
     expect(wrapper.text()).toContain('进程的状态')
-    expect(wrapper.find('.graph-detail').text()).toContain('疑似遗漏')
-    expect(wrapper.find('.graph-detail').text()).toContain('第 16 页')
-  })
-
-  it('updates the detail when another node is selected', async () => {
-    const wrapper = mount(KnowledgeGraphPanel, { props: { graph, error: '' } })
-    await wrapper.find('.graph-node-root').trigger('click')
+    expect(wrapper.find('.graph-summary').text()).toContain('展开知识图谱')
+    expect(wrapper.find('.graph-disclosure').attributes('open')).toBeUndefined()
     expect(wrapper.find('.graph-detail h3').text()).toBe('进程')
     expect(wrapper.find('.graph-detail').text()).toContain('程序的一次执行')
+  })
+
+  it('updates the detail and highlights a suspected omission when it is selected', async () => {
+    const wrapper = mount(KnowledgeGraphPanel, { props: { graph, error: '' } })
+    const state = wrapper.findAll('.graph-node').find((node) => node.text() === '进程的状态')
+    await state!.trigger('click')
+    expect(wrapper.find('.graph-detail h3').text()).toBe('进程的状态')
+    expect(wrapper.find('.graph-detail').text()).toContain('疑似遗漏')
+    expect(wrapper.find('.graph-detail').text()).toContain('第 16 页')
   })
 
   it('shows a helpful empty state before a PDF is parsed', () => {

@@ -1244,6 +1244,18 @@ input:focus-visible {
   gap: 7px;
 }
 
+.resource-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.timeline-open-button {
+  font-size: 11px;
+  font-weight: 650;
+}
+
 .resource-group-label {
   color: var(--muted);
   font-size: 10.5px;
@@ -1427,7 +1439,7 @@ input:focus-visible {
 
 .review-layout {
   display: grid;
-  grid-template-columns: minmax(245px, 282px) minmax(0, 1fr) minmax(245px, 300px);
+  grid-template-columns: minmax(245px, 282px) minmax(0, 1fr);
   align-items: start;
   gap: 20px;
 }
@@ -3437,7 +3449,6 @@ input:focus-visible {
 
 .graph-canvas {
   position: relative;
-  min-width: 1040px;
 }
 
 .graph-edges {
@@ -3479,6 +3490,83 @@ input:focus-visible {
 
 .graph-edge.muted path {
   opacity: 0.3;
+}
+
+.graph-edge.cross path {
+  stroke-dasharray: 4 4;
+  stroke: #d5ddd8;
+}
+
+.graph-edge.cross:not(.active) {
+  display: none;
+}
+
+.graph-edge.cross.active path {
+  stroke: #70a99f;
+}
+
+.graph-disclosure {
+  margin-top: 2px;
+}
+
+.graph-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 13px;
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  user-select: none;
+}
+
+.graph-summary::-webkit-details-marker {
+  display: none;
+}
+
+.graph-summary:hover {
+  background: var(--accent-mist);
+  border-color: #b9d6cf;
+}
+
+.graph-summary-hint {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.graph-summary-chevron {
+  width: 17px;
+  height: 17px;
+  margin-left: auto;
+  transition: transform 0.16s ease;
+}
+
+.graph-summary .when-open {
+  display: none;
+}
+
+.graph-disclosure[open] .graph-summary {
+  margin-bottom: 12px;
+  background: var(--accent-mist);
+  border-color: #b9d6cf;
+}
+
+.graph-disclosure[open] .graph-summary-chevron {
+  transform: rotate(180deg);
+}
+
+.graph-disclosure[open] .graph-summary .when-open {
+  display: inline;
+}
+
+.graph-disclosure[open] .graph-summary .when-closed {
+  display: none;
 }
 
 .graph-node {
@@ -3704,4 +3792,111 @@ input:focus-visible {
     justify-content: flex-start;
     padding-top: 0;
   }
+}
+
+/* ---------- Timeline and evidence video dialogs ---------- */
+
+.timeline-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(900px, calc(100vw - 32px));
+  max-height: min(92vh, 900px);
+  overflow: hidden;
+}
+
+.timeline-dialog-subtitle {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.timeline-dialog-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 25px 13px;
+  padding: 8px 11px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.timeline-dialog-tools label {
+  flex: 0 0 auto;
+  color: var(--muted-strong);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.timeline-dialog-tools input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px 2px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  border: 0;
+  outline: 0;
+}
+
+.timeline-dialog-tools > span {
+  flex: 0 0 auto;
+  color: var(--muted);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.timeline-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 25px 5px;
+}
+
+.timeline-dialog-body .timeline-panel {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.timeline-dialog .form-dialog-foot {
+  flex: 0 0 auto;
+  margin-top: 0;
+}
+
+.evidence-video-dialog {
+  width: min(920px, calc(100vw - 32px));
+  max-height: 93vh;
+}
+
+.evidence-video-time {
+  margin: 0 0 11px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.evidence-video-time strong {
+  color: var(--accent-strong);
+  font-size: 14px;
+}
+
+.evidence-video-player {
+  overflow: hidden;
+  background: #10201c;
+  border-radius: 13px;
+}
+
+.evidence-video-player video {
+  display: block;
+  width: 100%;
+  max-height: 58vh;
+  background: #10201c;
+}
+
+.evidence-video-quote {
+  margin-bottom: 12px;
 }

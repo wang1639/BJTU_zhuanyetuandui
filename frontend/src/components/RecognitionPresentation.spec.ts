@@ -121,4 +121,24 @@ describe('recognition presentation', () => {
     })
     expect(evidence.find('.slide-extracted-text').text()).toContain('Write an operating system from scratch')
   })
+
+  it('opens the exact-timestamp video from transcript evidence', async () => {
+    const wrapper = mount(EvidenceViewer, {
+      props: {
+        evidence: [{
+          type: 'transcript',
+          start_time: 42,
+          end_time: 69,
+          text: '先序遍历先访问根结点。',
+          video_url: 'https://example.com/lesson.m3u8',
+          media_link_id: 'media-1',
+        }],
+      },
+    })
+    await wrapper.find('.evidence-seek').trigger('click')
+    expect(wrapper.emitted('play-video')?.[0]?.[0]).toMatchObject({
+      start_time: 42,
+      video_url: 'https://example.com/lesson.m3u8',
+    })
+  })
 })

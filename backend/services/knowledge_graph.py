@@ -176,6 +176,7 @@ OS_EDGES = [
     ("ipc", "ipc_core", "核心"),
     ("scheduling_core", "long", "分为"), ("scheduling_core", "short", "分为"),
     ("scheduling_core", "medium", "分为"), ("scheduling_core", "queues", "依赖"),
+    ("scheduling_core", "multiprog", "影响"),
     ("pcb", "pc_regs", "保存"), ("switch", "pc_regs", "保存 / 恢复"),
     ("switch", "pcb", "操作"), ("long", "multiprog", "控制"),
     ("medium", "multiprog", "调节"), ("long", "queues", "读取"),

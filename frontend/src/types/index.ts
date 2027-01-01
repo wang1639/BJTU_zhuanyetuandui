@@ -178,6 +178,15 @@ export interface KnowledgeGraph {
   source_name: string | null
 }
 
+export interface VideoPlaybackTarget {
+  key: number
+  url: string
+  title: string
+  startTime: number
+  endTime: number | null
+  text: string
+}
+
 export interface MaterialItem {
   material_id: string
   type: MaterialType

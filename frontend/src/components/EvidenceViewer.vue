@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { formatClock, formatTimeRange } from '../utils/format'
 import { confidenceLabel } from '../utils/recognition'
-import type { Evidence, SlideEvidence } from '../types'
+import type { Evidence, SlideEvidence, TranscriptEvidence } from '../types'
 
 defineProps<{
   evidence: Evidence[]
 }>()
 
 const emit = defineEmits<{
-  focus: [time: number]
+  'play-video': [evidence: TranscriptEvidence]
+  'open-timeline': [time: number]
 }>()
 
 function isPdf(url: string): boolean {
@@ -62,8 +63,18 @@ function canPreview(evidence: SlideEvidence): boolean {
   return Boolean(evidence.file_url) && isPdf(evidence.file_url)
 }
 
-function focusTime(value: number | null): void {
-  if (value !== null) emit('focus', value)
+function openTime(evidence: Evidence): void {
+  if (evidence.type === 'transcript' && evidence.start_time !== null) {
+    if (evidence.video_url) {
+      emit('play-video', evidence)
+    } else {
+      emit('open-timeline', evidence.start_time)
+    }
+    return
+  }
+  if (evidence.type === 'question_mark' && evidence.timestamp !== null) {
+    emit('open-timeline', evidence.timestamp)
+  }
 }
 
 function hasRecognitionMeta(evidence: Evidence): boolean {
@@ -135,7 +146,7 @@ function evidenceTime(evidence: Evidence): string {
             v-if="(item.type === 'transcript' && item.start_time !== null) || (item.type === 'question_mark' && item.timestamp !== null)"
             type="button"
             class="text-button evidence-seek"
-            @click="focusTime(item.type === 'transcript' ? item.start_time : item.timestamp)"
+            @click="openTime(item)"
           >
             定位时间
           </button>
